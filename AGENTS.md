@@ -78,6 +78,7 @@ Tests use dual platform labels when they work on both topologies.
 - Managed service: ClusterOperators
 - Customer features: RBAC, ingress, log forwarding, network policies, KMS, PrivateLink, OIDC
 - Management plane: OCM API health, cluster service health, cluster health indicators
+- Monitoring: Alert, metrics, monitoring stack, etc (set `SKIP_MONITOR=true` to skip)
 - Upgrade: post-upgrade verification
 
 **HCP + Classic only** (labeled `Platform:HCP` + `Platform:Classic`):
