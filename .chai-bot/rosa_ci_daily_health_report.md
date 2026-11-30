@@ -126,7 +126,7 @@ Every footer clause other than the three links is conditional — the ones befor
 - Append a small `(<prow_filter_url|jobs>)` link at the end of each category line using the `prow_filter` URL from ci-status-jobs.yaml. This lets readers click through to the Prow job-history for that category.
 - Do NOT repeat category details in a separate section below the list.
 
-**Pre-delivery structural checklist (summary):** run this immediately before composing the response element. It applies only to a *delivered* report; a run that qualifies for scheduled silence (step 7 / Constraints) skips it, because silence is not a report.
+**Pre-delivery structural checklist (summary):** run this immediately before composing the response element, and then verify the composed draft against it with the self-verification pass below. It applies only to a *delivered* report; a run that qualifies for scheduled silence (step 7 / Constraints) skips it, because silence is not a report.
 
 1. Line 1 is the `*ROSA CI Daily Health -- {DATE} -- ...*` header, carrying the date and the overall current-period rate (or its `N/A` form), optionally preceded by the single `:warning:` line.
 2. Line 2 is `*Gating:*` and line 3 is `*Non-gating:*`, in that order, directly under the header, with no other line between them.
@@ -141,6 +141,17 @@ Every footer clause other than the three links is conditional — the ones befor
 Never satisfy a failing item by deleting a required line. **Overflow rule:** category lines live in the first message, not the thread. When the summary still exceeds the limit after shortening the inline notes to their 40-character cap, trim category lines from the **front of the list** — green lines first, then white lines — and never drop a yellow or red line while a green or white line remains. Because the list is ordered green → yellow → red → white, trimming from the front removes the healthiest entries first and keeps the worst health visible in the first message, which is the point of the list. Every trimmed line is carried by the complete category breakdown reply, and the footer's complete-breakdown pointer is always present — overflow never silently drops a category, it only moves it. Dropping a category *line* never drops that category's step 5 analysis — the threading gate follows the computed health, not the emitted lines. The headline block is never dropped, shortened, merged onto one line, or traded against the character limit. If the limit is still exceeded with only yellow, red and the mandatory blocks remaining, shorten the footer by dropping its optional clauses in this order — the `Registry drift:` clause first (compose the threaded drift reply if it is not already present, so the drift result is still delivered), then the skipped-category count — and deliver over the limit rather than dropping a yellow or red line or a required line. Never drop the complete-breakdown pointer: without it, the thread that holds the trimmed categories is unreachable.
 
 A registry of many categories, or long `prow_filter` URLs, can put the list over the limit on every run; the breakdown reply is then the normal route to the trimmed green and white figures, and a summary of headline block, the yellow and red lines, plus footer is the expected shape rather than a degraded one (headline block plus footer alone only occurs when every category is green or white). That is a placement cost, not a coverage cost: no figure and no category is lost.
+
+**Self-verification pass (mandatory, before the step 6 artifact and `send_response()`):** the checklist above is not advisory. After composing the draft summary, verify every checklist item against the draft as delivered text — not as intent:
+
+1. Count the lines: the headline block is exactly three adjacent lines in order (header, `*Gating:*`, `*Non-gating:*`), each category is one line, and the footer is last.
+2. Check each category line's emoji against its computed band, and the list order against the color bands: green → yellow → red → white, within a band pass rate descending then name. No-data categories appear as `:white_circle: … no runs` lines, not only a footer count.
+3. Check the overflow result: no yellow or red line is absent while a green or white line remains, every trimmed category appears in the breakdown reply, and the footer's complete-breakdown pointer is present whenever any line was trimmed.
+4. Check mechanics: real emoji rendered (no `:white_check_mark:`-style shortcodes left as literal text), footer clauses in canonical order, no `0%` for a zero denominator, `N/A` forms intact, informing jobs excluded from rates and trends, total length within the Constraints limit.
+5. Any violation: fix the draft and re-verify from item 1. At most two fix-and-re-verify passes — the loop is bounded, never open-ended.
+6. If a violation remains after the second pass, do not block delivery: deliver the best draft unchanged and record every remaining violation in the handoff artifact's `format_violations` field so the drift is visible and fixable, never silent. A clean pass records `format_violations: []`.
+
+This pass changes no rates, gates, or threading rules — it only checks that the delivered text matches the format this document specifies.
 
 **Scenario examples** (illustrative values only, from a smaller registry than the live one). Except where a footer is shown, these are headline fragments: the category lines and the footer are omitted for brevity, and a delivered report always ends with the footer. A footer-bearing example may still elide category lines with a `...` line; an example showing no category line at all is showing an overflowed summary.
 
@@ -310,6 +321,7 @@ generated_at: "2026-07-25T14:45:00Z"
 overall_pass_rate: 66
 gating_pass_rate: 90
 non_gating_pass_rate: 72
+format_violations: []
 job_registry_url: "https://raw.githubusercontent.com/openshift-online/rosa-e2e/main/configs/generated/ci-status-jobs.yaml"
 categories:
   - id: "rosa-hcp-e2e"
@@ -352,7 +364,8 @@ categories:
 - `gating`: per-job effective gating value (job-level `gating` overrides the category default). Remediation should prioritize gate failures (`gating: true`) when picking auto-fix targets.
 - `informing`: per-job value from the registry (`informing: true` marks pre-GA project validation, excluded from all pass rates). Failure analysis and remediation must skip these jobs — they are project noise for the owning team, not remediation targets — unless a shared-infrastructure defect is confirmed to also affect release-gating jobs, in which case route the fix to the affected gating job, not the informing job.
 - `trend`: `improving`, `degrading`, `stable`, or `unavailable` when either comparison window was incomplete (step 3). Never record `stable` for a trend that was not measured. This is a value convention on the existing field, not a schema change.
-- `pass_rate` (top-level, category and job): integer percentage, or `null` when a complete current window held no completed build. Never record `0` for a zero denominator — `0` asserts measured and all-failing. The existing `-1` / `fetch_error` convention below covers **any** incomplete current window, not only a fetch error, so a figure from a partly retrieved window is never recorded as a confirmed rate. No new artifact fields are introduced.
+- `pass_rate` (top-level, category and job): integer percentage, or `null` when a complete current window held no completed build. Never record `0` for a zero denominator — `0` asserts measured and all-failing. The existing `-1` / `fetch_error` convention below covers **any** incomplete current window, not only a fetch error, so a figure from a partly retrieved window is never recorded as a confirmed rate. These are value conventions on existing fields, not schema changes.
+- `format_violations`: violations of the pre-delivery structural checklist that remained in the delivered summary after the bounded self-verification fix loop (e.g., "category lines not in color-band order"). Empty list when the pass was clean. Recorded so format drift in a delivered message is visible in the artifact rather than silent.
 - `consecutive_failures`: count of consecutive recent failed builds (0 if the latest passed).
 - `failure_classification`: short label from your analysis (e.g., "conformance skip list", "STS account-roles crash", "Boskos lease timeout"). Empty string if the job is passing.
 - `failing_tests`: list of specific test names or step names that are failing. Empty list if the job is passing. The remediation follow-up uses these to create skip-list PRs and accurate Jira ticket descriptions.
