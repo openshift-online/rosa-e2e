@@ -90,7 +90,7 @@ Post a concise summary as your channel response. This is the top-level message t
 - A `Source:` line referencing ci-status-jobs.yaml
 - A "Key issues needing attention" section
 - Per-job breakdowns or job names (those go in threaded replies)
-- Categories with no Prow run data (no white circle lines) — they appear in the complete category breakdown reply instead, marked `no runs`, `unavailable`, `partial` or `informing only` per that section's state markers
+- Per-job detail for categories with no Prow run data — their summary lines carry only the `:white_circle: no runs` form; the complete category breakdown reply adds the state markers `no runs`, `unavailable`, `partial` or `informing only` per that section
 
 **If all categories >= 80%**: skip failure analysis, not reconciliation. Proceed to step 6 (write handoff artifact), then step 7 (shared drift/failure remediation). If an actionable drift change or materially incomplete check merits delivery, use the same per-category format below with only the relevant drift, complete-category-breakdown and phase replies; otherwise retain scheduled silence with `no_action_required()` after required checks and artifact writing. Do not manufacture a no-drift message.
 
