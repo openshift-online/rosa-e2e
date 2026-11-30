@@ -16,8 +16,8 @@ github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.13 h1:a6vUTTG7Vsf0LTCuy/GPJsLhz3L
 github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.13/go.mod h1:vlylLTRubgSLfSBOy7blRhV2CC1nVY1VDIgV5nlKi5Y=
 github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.65.13 h1:0Eohou9DEK6s1JjZnhfTWSYjRCvDH+KdJKS4SKbV+HU=
 github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.65.13/go.mod h1:OqQeF9m+3Z8jvuUXrX1gid/ZHQXCwAxMH7U8eKskr1c=
-github.com/aws/aws-sdk-go-v2/service/ec2 v1.349.0 h1:30gjdtdFyjtXYz//o8mtR/yA3gVmOO6JhKVQHfS9XUs=
-github.com/aws/aws-sdk-go-v2/service/ec2 v1.349.0/go.mod h1:uMJiOkxaT3pV+LAeAvEaXToZ2x3nEnN53HnPdj+pcNo=
+github.com/aws/aws-sdk-go-v2/service/ec2 v1.350.1 h1:asGQ73UKcvt4n84nynMGANAUsc8UdP3ArghrA67HHS8=
+github.com/aws/aws-sdk-go-v2/service/ec2 v1.350.1/go.mod h1:TuI75JUkdBEo50OZiLRsi30RrAp5b96zrGvEyu6GoiA=
 github.com/aws/aws-sdk-go-v2/service/iam v1.68.1 h1:P2k2OzQIlVmJbglZNE9dSwwBbpDCe3mb7jYCdMGM//s=
 github.com/aws/aws-sdk-go-v2/service/iam v1.68.1/go.mod h1:B/Bn/klo9NVzz8c0qSYE2A6kXvxXlDak1++qg98yYEQ=
 github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.26 h1:PgkTkbD4VhN7KX1fQXiNMsSZqPnEfXmi+UuISMDEuy8=
@@ -26,8 +26,8 @@ github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.13 h1:D67JeihK
 github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.13/go.mod h1:lyzwhnQkZD/SVyTZAG8TqE2XSLRndMZtysOl9KM3ErA=
 github.com/aws/aws-sdk-go-v2/service/kms v1.63.1 h1:SDvERI1HTApXdTMTnb4epwy39s+hdyDH0eM6zvkal30=
 github.com/aws/aws-sdk-go-v2/service/kms v1.63.1/go.mod h1:BTpAZObgcNIeQ7S0WbMnwn7Cwy+lhV4T4cY8IaAE7aE=
-github.com/aws/aws-sdk-go-v2/service/route53 v1.72.0 h1:aMhuSOv1U6Ejpm8Ynh9e+qWd0ecd2Iocu4bQKWY++ps=
-github.com/aws/aws-sdk-go-v2/service/route53 v1.72.0/go.mod h1:ESN88d5omEDCHVFJ+jz01i3w8oYvGVj3lSCYhM6BoL8=
+github.com/aws/aws-sdk-go-v2/service/route53 v1.73.1 h1:Ntuzred9TbKdYyi42KJhx64JsHmRZ8fVFoHuEsV3V9E=
+github.com/aws/aws-sdk-go-v2/service/route53 v1.73.1/go.mod h1:zAO2tYBWrq72zQ5XEsqNedC2nmFSgE8Qh5US3/TSqDo=
 github.com/aws/aws-sdk-go-v2/service/signin v1.14.1 h1:fHgVyc6g4vSYuPplgTrvCWaQQCb63y8tzUrM/6aAVzI=
 github.com/aws/aws-sdk-go-v2/service/signin v1.14.1/go.mod h1:TEJD9nnHHeraoOHbJyiQhHKnb1G6ViEqfcR3b9m8Vws=
 github.com/aws/aws-sdk-go-v2/service/sso v1.39.6 h1:9MWBzvq9u5G2USGms+OXYD9sERXyK1zqP6LBrsysvXU=
