@@ -437,27 +437,35 @@ func TestDailyHealthReportBrevityFloor(t *testing.T) {
 	}
 }
 
-// TestDailyHealthReportOverflowIsAllOrNothing asserts the overflow rule drops
-// the category list as a whole rather than keeping the subset that fits.
-// Keeping a subset made the delivered coverage a function of each category's
-// health, and silently left the rest out of the report entirely.
-func TestDailyHealthReportOverflowIsAllOrNothing(t *testing.T) {
+// TestDailyHealthReportOverflowTrimsByBand asserts the overflow rule keeps
+// category lines in the first message and trims by health band — green lines
+// first, then white — instead of dropping the whole list to the thread. The
+// superseded all-or-nothing drop hid every category, failing ones included,
+// behind a thread pointer; band-selected trimming keeps the worst health
+// visible in the first message while every trimmed line still reaches the
+// breakdown thread.
+func TestDailyHealthReportOverflowTrimsByBand(t *testing.T) {
 	doc := loadDailyHealthReportDoc(t)
 	for _, needle := range []string{
-		"drop the per-category list **as a whole**",
-		"the summary carries either every category line or none",
+		"category lines live in the first message, not the thread",
+		"remove **green** lines first, then **white** lines",
+		"a yellow or red line is never dropped while a green or white line remains",
 		"overflow never silently drops a category",
 	} {
 		if !strings.Contains(doc, needle) {
-			t.Errorf("overflow must drop the whole list, never a severity-selected subset (missing %q)", needle)
+			t.Errorf("overflow must trim by band, keeping the worst health in the first message (missing %q)", needle)
 		}
 	}
 	for _, forbidden := range []string{
 		"list only the worst-performing categories that fit",
 		"append a `+{N} more categories` clause",
+		// The superseded all-or-nothing behaviour must not survive either:
+		// it hid the entire list, failing categories included, in the thread.
+		"drop the per-category list **as a whole**",
+		"the summary carries either every category line or none",
 	} {
 		if strings.Contains(doc, forbidden) {
-			t.Errorf("the superseded severity-selected overflow behaviour must not survive (found %q)", forbidden)
+			t.Errorf("the superseded overflow behaviour must not survive (found %q)", forbidden)
 		}
 	}
 }
@@ -480,7 +488,7 @@ func TestDailyHealthReportCompleteBreakdownContract(t *testing.T) {
 		{"at least one **failure-analysis** reply section", "that only a step 5 reply satisfies the pre-send delimiter check"},
 		{"remediation, complete category breakdown or phase breakdown", "the new reply type in the single threading rule"},
 		{"remediation or complete category breakdown", "the new reply type in the phase follow-up's ordering"},
-		{"in the complete category breakdown reply instead", "where the summary's excluded no-run categories go"},
+		{"the complete category breakdown reply adds the state markers", "where the summary's no-run lines get their per-job state detail"},
 	}
 	for _, r := range docScoped {
 		if !strings.Contains(doc, r.needle) {
@@ -500,6 +508,28 @@ func TestDailyHealthReportCompleteBreakdownContract(t *testing.T) {
 	for _, r := range sectionScoped {
 		if !strings.Contains(section, r.needle) {
 			t.Errorf("complete breakdown section must define %s (missing %q)", r.why, r.needle)
+		}
+	}
+}
+
+// TestDailyHealthReportOrderingAndSelfVerification asserts the category
+// list is ordered by health color band with visible no-run lines, that
+// category job sets are pinned to the registry (never discovered from the
+// prow_filter link), and that the mandatory pre-send self-verification pass
+// with its format_violations artifact field is written down.
+func TestDailyHealthReportOrderingAndSelfVerification(t *testing.T) {
+	doc := loadDailyHealthReportDoc(t)
+	for _, needle := range []string{
+		"ordered by health color band: green (:large_green_circle:) first, then yellow (:large_yellow_circle:), then red (:red_circle:), then white (:white_circle:, no run data) last",
+		":white_circle: *{Category}:* no runs (<prow_filter|jobs>)",
+		"Category job sets come from the registry only",
+		"suffix-anchored glob semantics",
+		"Self-verification pass (mandatory, before the step 6 artifact and `send_response()`)",
+		"At most two fix-and-re-verify passes",
+		"format_violations",
+	} {
+		if !strings.Contains(doc, needle) {
+			t.Errorf("the ordering, registry-pinning and self-verification contracts must stay written down (missing %q)", needle)
 		}
 	}
 }
