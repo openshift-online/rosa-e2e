@@ -231,6 +231,10 @@ LABEL_FILTER="Area:DataPlane" make test
 # Only managed service health (ClusterOperators, IAM, tags, HCP health)
 LABEL_FILTER="Area:ManagedService" make test
 
+# Only monitoring tests (critical alerts); skip them anywhere with SKIP_MONITOR=true
+LABEL_FILTER="Area:Monitoring" make test
+SKIP_MONITOR=true make test
+
 # Only critical tests
 LABEL_FILTER="Importance:Critical" make test
 

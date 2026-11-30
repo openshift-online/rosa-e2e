@@ -60,5 +60,6 @@ var (
 	CustomerFeatures = ginkgo.Label("Area:CustomerFeatures")
 	Infrastructure   = ginkgo.Label("Area:Infrastructure")
 	ManagementPlane  = ginkgo.Label("Area:ManagementPlane")
+	Monitoring       = ginkgo.Label("Area:Monitoring")
 	Upgrade          = ginkgo.Label("Area:Upgrade")
 )

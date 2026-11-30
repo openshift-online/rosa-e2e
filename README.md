@@ -46,7 +46,7 @@ The `IsHCP()`, `IsClassic()`, and `IsOSDGCP()` helpers on `TestContext` allow te
 
 ## Test Areas
 
-The suite is organized into seven test areas (use `Area:*` labels to filter):
+The suite is organized into eight test areas (use `Area:*` labels to filter):
 
 1. **Cluster Lifecycle** (`Area:ClusterLifecycle`) - Cluster create/delete via OCM API, cluster state transitions (HCP and Classic)
 2. **Data Plane** (`Area:DataPlane`) - Workload deployments, storage, PVC, snapshots, node readiness (all topologies)
@@ -54,7 +54,8 @@ The suite is organized into seven test areas (use `Area:*` labels to filter):
 4. **Customer Features** (`Area:CustomerFeatures`) - Log forwarding, external OIDC, PrivateLink, KMS (all topologies), NodePools (HCP), MachinePools (Classic)
 5. **Infrastructure Tiers** (`Area:Infrastructure`) - SC health, MC health (HCP only)
 6. **Management Plane** (`Area:ManagementPlane`) - OCM API health, OSDFM fleet management (HCP only), cluster-service responsiveness (all topologies)
-7. **Upgrade Validation** (`Area:Upgrade`) - Control plane upgrades, NodePool upgrades (HCP), cluster upgrades (Classic)
+7. **Monitoring** (`Area:Monitoring`) - Alerts, metrics, monitoring stack (all topologies; set `SKIP_MONITOR=true` to skip)
+8. **Upgrade Validation** (`Area:Upgrade`) - Control plane upgrades, NodePool upgrades (HCP), cluster upgrades (Classic)
 
 ## Prerequisites
 
@@ -199,6 +200,14 @@ Configuration loads from environment variables with optional YAML file overlay. 
 | `CHANNEL_GROUP` | OCP version channel group | stable |
 | `OPENSHIFT_VERSION` | Specific OCP version (empty = latest in channel) | - |
 
+### Test Behavior
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `SKIP_MONITOR` | Skip `Area:Monitoring` tests (`true`/`false`); set `true` to skip them | `false` |
+| `EXCLUDE_ALERTS` | Comma-separated critical alert names to ignore in the monitoring test | - |
+| `EXCLUDE_CLUSTER_OPERATORS` | Comma-separated ClusterOperator names to ignore in the ClusterOperators test | - |
+
 ### YAML Configuration File
 
 Example `configs/rosa-hcp-default.yaml`:
@@ -251,6 +260,7 @@ Tests are labeled using Ginkgo v2 labels. Use `--label-filter` to run subsets of
 - `Area:CustomerFeatures`
 - `Area:Infrastructure`
 - `Area:ManagementPlane`
+- `Area:Monitoring`
 - `Area:Upgrade`
 
 **Importance** (criticality):
