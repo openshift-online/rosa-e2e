@@ -82,10 +82,12 @@ Keep to the most impactful 5-8 PRs. Skip dependency bumps and unrelated changes.
 Before composing the message, get the current CI health data from the daily health report's handoff artifact. **Do not query Prow for pass rates in this conversation** — the full-registry history sweep is far too large to fetch inline; it is the same sweep that overflows the context window and fails the daily report itself.
 
 1. Fetch `.chai-bot/reports/daily_health_latest.yaml` from the bot's fork of `openshift-online/rosa-e2e` (the daily report writes it on every run before delivery; see its step 6). Resolve the fork the same way the daily report does (`priv_scm_ensure_fork`) or fetch the raw file URL. This is one small YAML file, not a history sweep.
-2. Build the snapshot from the artifact's `categories`: each category's `pass_rate` and `health` come straight from the artifact; the `({pass}/{total})` counts are the sums of that category's job `pass_count` and `total`, skipping jobs with `pass_count: -1` (fetch errors) and jobs marked `informing: true` (pre-GA project validation, not release signal — same exclusions as the daily report). Sort ascending by pass rate so red/yellow are first. Map the artifact's `health` field to the same indicators the daily report prints:
+2. Build the snapshot from the artifact's `categories`: each category's `pass_rate` and `health` come straight from the artifact; the `({pass}/{total})` counts are the sums of that category's job `pass_count` and `total`, skipping jobs with `pass_count: -1` (fetch errors) and jobs marked `informing: true` (a missing `informing` key counts as `false` — artifacts written before the field existed carry no such key, and their rates were computed over all their jobs, so the sums and the rate stay consistent). Informing jobs are pre-GA project validation, not release signal — same exclusions as the daily report. Sort ascending by pass rate so red/yellow are first. Map the artifact's `health` field to the same indicators the daily report prints:
    - :large_green_circle: green (>= 80%)
    - :large_yellow_circle: yellow (>= 40% and < 80%)
    - :red_circle: red (< 40%)
+
+   A category whose `pass_rate` is `null` or `-1` is unmeasured, not a rate: print the same `N/A` form the daily report uses (`N/A (0/0)` for `null` — a complete window with no completed builds; `N/A (data unavailable)` for `-1` — an incomplete window), show :white_circle: for it, and sort it after every measured category. Never print an unmeasured category as a percentage, and never let it sort above a measured red.
 3. **Freshness gate:** if the artifact is missing or its `generated_at` is older than 48 hours, do not fall back to querying Prow inline. Print a single snapshot line instead — `CI Health snapshot unavailable (last successful report: {generated_at, or "none"})` — with the dashboard link from the template, and continue with the rest of the handover.
 
 This gives the incoming watcher the same numbers the daily report published, with no second sweep.
@@ -100,7 +102,7 @@ Post one Slack message to the `#wg-rosa-cicd` channel. Use Slack `mrkdwn` format
 :wave: <!subteam^S0B7Q6G7XQR> CI Watcher Handover (week of {WEEK_START_DATE})
 
 *CI Health snapshot:*
-{emoji} *{Category}:* {rate}% ({pass}/{total})
+{emoji} *{Category}:* {rate} ({pass}/{total})  -- {rate} is a percentage, or the N/A form from step 4 for an unmeasured category
 ...
 {one line per category with data, sorted by pass rate ascending so red/yellow are first}
 
