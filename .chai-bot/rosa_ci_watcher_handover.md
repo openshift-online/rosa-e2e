@@ -102,9 +102,10 @@ Post one Slack message to the `#wg-rosa-cicd` channel. Use Slack `mrkdwn` format
 :wave: <!subteam^S0B7Q6G7XQR> CI Watcher Handover (week of {WEEK_START_DATE})
 
 *CI Health snapshot:*
-{emoji} *{Category}:* {rate} ({pass}/{total})  -- {rate} is a percentage, or the N/A form from step 4 for an unmeasured category
+{emoji} *{Category}:* {rate}% ({pass}/{total})  -- measured category
+{emoji} *{Category}:* {rate}  -- unmeasured category: the step 4 N/A form, which already carries its own counts or "data unavailable" suffix, printed once — never append ({pass}/{total}) to it
 ...
-{one line per category with data, sorted by pass rate ascending so red/yellow are first}
+{one line per category with data, using the measured form for measured categories and the unmeasured form for unmeasured ones, sorted by pass rate ascending so red/yellow are first}
 
 {IF unresolved threads}
 :rotating_light: *{unresolved_count} unresolved #rosa-prow-info threads need attention* (see thread below)
