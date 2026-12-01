@@ -32,7 +32,7 @@ var _ = Describe("ROSA Cluster Monitoring", labels.Critical, labels.Positive, la
 		Expect(tc.InitHCClients()).To(Succeed())
 
 		By("Verifying no critical alerts are firing")
-		Expect(verifiers.VerifyNoCriticalAlerts(ctx, tc.HCKubeClient(), tc.HCDynamicClient(), cfg.ExcludeAlerts...)).To(Succeed())
+		Expect(verifiers.VerifyNoCriticalAlerts(ctx, tc.HCKubeClient(), tc.HCRestConfig(), cfg.ExcludeAlerts...)).To(Succeed())
 	})
 })
 

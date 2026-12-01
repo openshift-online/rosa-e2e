@@ -208,6 +208,12 @@ func (tc *TestContext) HCKubeClient() kubernetes.Interface {
 	return tc.hcKubeClient
 }
 
+// HCRestConfig returns the hosted cluster REST config, or nil if not initialized.
+// Needed for low-level operations (e.g. port-forward) that the typed clients don't expose.
+func (tc *TestContext) HCRestConfig() *rest.Config {
+	return tc.hcRestConfig
+}
+
 // HCDynamicClient returns the hosted cluster dynamic client, or nil if not initialized.
 func (tc *TestContext) HCDynamicClient() dynamic.Interface {
 	return tc.hcDynamicClient
