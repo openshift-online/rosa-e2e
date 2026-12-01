@@ -9,7 +9,7 @@ All state is Jira-native; no external tracking. Labels auto-create in Jira Cloud
 - **Filed (T+0)**: remediation creates a Bug with summary `[ci-failure] <Job display name>: ...`, the owning team in the Team field (`customfield_10001`), and the registry labels (always includes `ci-failure`).
 - **Ack**: any transition out of `New` by the owning team. A comment alone is not an ack.
 - **Triage**: the team adds exactly one classification label: `ci-triaged-test-bug`, `ci-triaged-product-bug`, `ci-triaged-infra`, or `ci-triaged-upstream`.
-- **Grace**: the team adds `ci-grace` plus a due date on the issue (e.g., waiting on an upstream release). Clocks pause while `ci-grace` is set and the due date is today or later. When the due date passes, the issue re-enters the ladder with its original clocks.
+- **Grace**: the team adds `ci-grace` plus a due date on the issue (e.g., waiting on an upstream release). While `ci-grace` is set and the due date is today or later, the ladder's queries exclude the issue, so no rungs fire. Clocks are not extended: ages still count from `created`, so when the due date passes, the issue's highest unfired rung applies on the next pass.
 
 ## Clocks
 
