@@ -79,14 +79,16 @@ Keep to the most impactful 5-8 PRs. Skip dependency bumps and unrelated changes.
 
 ### 4. Check CI Health dashboard context
 
-Before composing the message, check the current CI health data using the same approach as the daily health report:
+Before composing the message, get the current CI health data from the daily health report's handoff artifact. **Do not query Prow for pass rates in this conversation** — the full-registry history sweep is far too large to fetch inline; it is the same sweep that overflows the context window and fails the daily report itself.
 
-Fetch the job registry from `https://raw.githubusercontent.com/openshift-online/rosa-e2e/main/configs/generated/ci-status-jobs.yaml` and query Prow for the latest pass rates per category. Use the same parameters as the daily health report: exclude pending builds from totals, distinguish jobs that returned a fetch error from jobs with zero runs (the former is an infrastructure issue, the latter means the job hasn't been triggered), and exclude jobs marked `informing: true` from pass rates and health indicators — they are pre-GA project validation, not release signal. Compute per-category health indicators using the same thresholds as the daily report:
-- :large_green_circle: >= 80%
-- :large_yellow_circle: >= 40% and < 80%
-- :red_circle: < 40%
+1. Fetch `.chai-bot/reports/daily_health_latest.yaml` from the bot's fork of `openshift-online/rosa-e2e` (the daily report writes it on every run before delivery; see its step 6). Resolve the fork the same way the daily report does (`priv_scm_ensure_fork`) or fetch the raw file URL. This is one small YAML file, not a history sweep.
+2. Build the snapshot from the artifact's `categories`: each category's `pass_rate` and `health` come straight from the artifact; the `({pass}/{total})` counts are the sums of that category's job `pass_count` and `total`, skipping jobs with `pass_count: -1` (fetch errors) and jobs marked `informing: true` (pre-GA project validation, not release signal — same exclusions as the daily report). Sort ascending by pass rate so red/yellow are first. Map the artifact's `health` field to the same indicators the daily report prints:
+   - :large_green_circle: green (>= 80%)
+   - :large_yellow_circle: yellow (>= 40% and < 80%)
+   - :red_circle: red (< 40%)
+3. **Freshness gate:** if the artifact is missing or its `generated_at` is older than 48 hours, do not fall back to querying Prow inline. Print a single snapshot line instead — `CI Health snapshot unavailable (last successful report: {generated_at, or "none"})` — with the dashboard link from the template, and continue with the rest of the handover.
 
-This gives the incoming watcher a quick snapshot of where things stand right now.
+This gives the incoming watcher the same numbers the daily report published, with no second sweep.
 
 ### 5. Compose the handover message
 
@@ -165,7 +167,7 @@ Post one Slack message to the `#wg-rosa-cicd` channel. Use Slack `mrkdwn` format
 - If there are no items in a section (no fixed Jiras, no open PRs), omit that section entirely. Do NOT include empty sections.
 - Keep Jira summaries to one line. Include the most recent comment only if it adds context the summary doesn't have.
 - For open PRs, include only those related to CI health. Skip WIP/draft PRs unless they're blocking something.
-- For the CI Health snapshot, use the same job registry and health indicators as the daily report. Show all categories with data. This is a quick snapshot, not a full analysis; do not include threaded replies.
+- For the CI Health snapshot, use the daily health report's handoff artifact (step 4). Show all categories with data. Never re-derive pass rates from Prow in this conversation. This is a quick snapshot, not a full analysis; do not include threaded replies.
 - Keep the main message scannable. If there are unresolved #rosa-prow-info threads, post a single **threaded reply** listing each one with a link and failure summary:
   ```
   *Unresolved #rosa-prow-info threads:*
@@ -178,7 +180,7 @@ Post one Slack message to the `#wg-rosa-cicd` channel. Use Slack `mrkdwn` format
 
 ## Constraints
 
-- Always produce a report, even if there was no triage activity (say "No CI triage activity this week" and still include the CI health snapshot and role reminders).
+- Always produce a report, even if there was no triage activity (say "No CI triage activity this week" and still include the CI health snapshot — or its freshness-gate unavailable line — and role reminders).
 - Keep the message under 2500 characters. The message should be a handover brief, not a report. If there are too many items, summarize and link to the Jira filter.
 - Verify PR merge status before claiming "merged."
 - Do not include the `[Scheduled task: ...]` metadata line in the output.
