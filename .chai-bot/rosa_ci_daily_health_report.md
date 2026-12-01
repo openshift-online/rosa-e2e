@@ -45,7 +45,7 @@ Run a **single collection script** in a Remote Workspace goal or code sandbox. P
 
 - Fetches the job's completed-build history (exclude PENDING) covering the last **14 days** — the current 7-day window plus the previous one, which step 3's trend needs — paging the source until covered. Suitable sources: the job-history pages at `https://prow.ci.openshift.org/job-history/gs/test-platform-results/logs/{JOB_NAME}` (the HTML contains `var allBuilds = [{ID, Result, Started, Duration}];`) or an equivalent Prow API. If the source filters by Sippy synthetic release, query `rosa-stage`, `rosa-integration` and `rosa-production` and merge, deduplicating by `prow_job` — limiting to `rosa-stage` alone misses integration and production jobs.
 - Evaluates window completeness per job and per window from what it actually retrieved, using step 3's "Window completeness" definition.
-- Returns **only** compact per-job results, keyed by `prow_job`: pass and fail counts per window, a completeness flag per window, `consecutive_failures` (step 3's definition), the most recent failed build's ID, timestamp and Prow URL, and the record list (build ID, terminal state, start/completion timestamps, Prow URL) of **failed** runs in the current window — the phase follow-up's sample input, filtered to non-informing jobs at the join (see "Reuse the report sample"). No raw HTML, no log content, no passed-run records: passed runs are represented by their counts alone.
+- Returns **only** compact per-job results, keyed by `prow_job`: pass and fail counts per window, a completeness flag per window, `consecutive_failures` (step 3's definition), the most recent failed build's ID, timestamp and Prow URL, the current failure streak's first-failure timestamp — the oldest build in the `consecutive_failures` run, which step 5's "Failing since" needs even when the streak began in the previous window, returned as `before {timestamp of the oldest retrieved build}` when the 14-day retrieval does not reach past the streak's start — and the record list (build ID, terminal state, start/completion timestamps, Prow URL) of **failed** runs in the current window — the phase follow-up's sample input, filtered to non-informing jobs at the join (see "Reuse the report sample"). No raw HTML, no log content, no passed-run records: passed runs are represented by their counts alone.
 - If a job's retrieval fails, times out or is denied, returns a fetch-error marker for that job rather than partial data.
 
 In-conversation, ingest the script's result and join it to the registry by `prow_job`. If the script itself fails or returns no result for a job, that job is a fetch error — same handling as an in-script failure below.
@@ -289,6 +289,8 @@ Failing since {date}. {Root cause analysis.}
 *{Job Name}* -- {pass}/{total} (<job-history link>)
 {Short summary and analysis}
 ```
+
+`Failing since` takes the streak's first-failure timestamp from the step 2 script output — the oldest build in the job's `consecutive_failures` run, which may lie in the previous window. When the script reports the streak start as `before {date}`, print that form (`Failing since before {date}.`) rather than guessing a date.
 
 **Scope cap:** Analyze the 5 worst categories first (lowest pass rate). For each, analyze at most 5 failing jobs (worst pass rate first). This keeps the report actionable without requiring excessive tool calls. If more categories are failing, note the count in the last failure-analysis reply (e.g., "2 additional categories below 80% — see Prow dashboard for details").
 
