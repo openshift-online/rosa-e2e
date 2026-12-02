@@ -109,7 +109,7 @@ func TestCIStatusSeaplaneRegionalJobsAreInforming(t *testing.T) {
 				continue
 			}
 			found++
-			gates := cat.Gating
+			gates := cat.Gating != nil && *cat.Gating
 			if job.Gating != nil {
 				gates = *job.Gating
 			}

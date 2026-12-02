@@ -26,7 +26,7 @@ func TestCIStatusNewScheduledCoverageIsInformational(t *testing.T) {
 		for _, job := range category.Jobs {
 			suffix := strings.TrimPrefix(job.ProwJob, "periodic-ci-openshift-online-rosa-e2e-main-")
 			if categoryID, ok := expected[suffix]; ok {
-				gates := category.Gating
+				gates := category.Gating != nil && *category.Gating
 				if job.Gating != nil {
 					gates = *job.Gating
 				}

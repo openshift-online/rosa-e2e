@@ -47,9 +47,7 @@ func ResolveSnapshot(lean *LeanCIStatusConfig, snap *OrgSnapshot) (*CIStatusConf
 			Team:       &resolved,
 			Labels:     lc.Labels,
 		}
-		if lc.Gating != nil {
-			cat.Gating = *lc.Gating
-		}
+		cat.Gating = lc.Gating
 		for _, lj := range lc.Jobs {
 			cat.Jobs = append(cat.Jobs, StatusJob{
 				Name:      lj.Name,

@@ -12,7 +12,7 @@ type StatusCategory struct {
 	Scope      string      `yaml:"scope,omitempty"`
 	Components []string    `yaml:"components,omitempty"`
 	ProwFilter string      `yaml:"prow_filter"`
-	Gating     bool        `yaml:"gating,omitempty"`
+	Gating     *bool       `yaml:"gating,omitempty"`
 	Team       *JiraTeam   `yaml:"team,omitempty"`
 	Labels     []string    `yaml:"labels,omitempty"`
 	Jobs       []StatusJob `yaml:"jobs"`

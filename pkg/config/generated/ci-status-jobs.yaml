@@ -101,6 +101,7 @@ categories:
     name: ROSA E2E INT
     scope: platform
     prow_filter: https://prow.ci.openshift.org/?repo=openshift-online%2Frosa-e2e&type=periodic&job=*rosa-hcp*integration*
+    gating: false
     team:
       id: 97412673-7d28-430b-bdee-ce3d1eb702b2
       name: ROSA CI
@@ -126,6 +127,7 @@ categories:
     name: ROSA CX E2E
     scope: platform
     prow_filter: https://prow.ci.openshift.org/?repo=openshift-online%2Frosa-e2e&type=periodic&job=*rosa-e2e-main-periodics-rosa-hcp-*staging
+    gating: false
     team:
       id: 97412673-7d28-430b-bdee-ce3d1eb702b2
       name: ROSA CI
@@ -153,6 +155,7 @@ categories:
     components:
       - cluster-api-provider-aws
     prow_filter: https://prow.ci.openshift.org/?type=periodic&job=*rosa-e2e-main_capa-e2e*
+    gating: false
     team:
       id: 47afa339-b9ce-44bc-bd25-3e5b7e0808dd
       name: '[ROSA] CAPA'
@@ -182,6 +185,7 @@ categories:
     name: GAP E2E
     scope: platform
     prow_filter: https://prow.ci.openshift.org/?type=periodic&job=*rosa-gap-analysis-main-periodics*
+    gating: false
     team:
       id: 97412673-7d28-430b-bdee-ce3d1eb702b2
       name: ROSA CI
@@ -298,6 +302,7 @@ categories:
     components:
       - clusters-service
     prow_filter: https://prow.ci.openshift.org/?type=periodic&job=*ocm-fvt-rosa-hcp-integration*
+    gating: false
     team:
       id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
       name: ROSA Cluster Service Focaccia
@@ -335,6 +340,7 @@ categories:
     components:
       - clusters-service
     prow_filter: https://prow.ci.openshift.org/?type=periodic&job=*ocm-fvt-rosa-hcp-production*
+    gating: false
     team:
       id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
       name: ROSA Cluster Service Focaccia
@@ -405,6 +411,7 @@ categories:
     components:
       - clusters-service
     prow_filter: https://prow.ci.openshift.org/?type=periodic&job=*ocm-fvt-rosa-classic-integration*,*ocm-fvt-osd-aws-integration*
+    gating: false
     team:
       id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
       name: ROSA Cluster Service Focaccia
@@ -466,6 +473,7 @@ categories:
     components:
       - osd-fleet-manager
     prow_filter: https://prow.ci.openshift.org/?type=periodic&job=*ocm-fvt-osdfm-integration*
+    gating: false
     team:
       id: bd8a0aae-863d-4ea3-a697-028b5043fc08
       name: ROSA Fleet Manager
@@ -510,6 +518,7 @@ categories:
     components:
       - hypershift
     prow_filter: https://prow.ci.openshift.org/?type=periodic&job=*hypershift-ci*
+    gating: false
     team:
       id: a5267ed5-eaa8-4cd6-90e3-d0ce145dbfbf
       name: ROSA HCP Platform
@@ -528,6 +537,7 @@ categories:
     name: HCP Conformance
     scope: upstream
     prow_filter: https://prow.ci.openshift.org/?type=periodic&job=*main-nightly-*e2e-rosa-hcp-ovn
+    gating: false
     team:
       id: 97412673-7d28-430b-bdee-ce3d1eb702b2
       name: ROSA CI
@@ -555,6 +565,7 @@ categories:
     name: Classic STS Conformance
     scope: upstream
     prow_filter: https://prow.ci.openshift.org/?type=periodic&job=*main-nightly-*e2e-rosa-sts-ovn
+    gating: false
     team:
       id: 97412673-7d28-430b-bdee-ce3d1eb702b2
       name: ROSA CI
@@ -578,6 +589,7 @@ categories:
     components:
       - rosa-cli
     prow_filter: https://prow.ci.openshift.org/?repo=openshift%2Frosa&type=periodic
+    gating: false
     team:
       id: a23288d3-e663-4c68-8580-ce719fc78cfc
       name: ROSA CLI/Terraform
@@ -645,6 +657,7 @@ categories:
       - aws-account-operator
       - managed-cluster-validating-webhooks
     prow_filter: https://prow.ci.openshift.org/?type=periodic&job=*operator*e2e*promotion*,*osd-metrics-exporter*e2e*promotion*,*managed-cluster-validating-webhooks*rosa-sts-e2e*promotion*
+    gating: false
     team:
       id: a0f44498-f22b-4cd4-a98f-f298cc375a94
       name: MCS Rocket
@@ -820,6 +833,7 @@ categories:
     components:
       - terraform-provider-rhcs
     prow_filter: https://prow.ci.openshift.org/?repo=terraform-redhat%2Fterraform-provider-rhcs&type=periodic
+    gating: false
     team:
       id: a23288d3-e663-4c68-8580-ce719fc78cfc
       name: ROSA CLI/Terraform
