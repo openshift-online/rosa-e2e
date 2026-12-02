@@ -253,7 +253,7 @@ The summary statistics are included directly in the parent message (see Delivery
 - If you cannot read a saas file from app-interface → log the error in the thread and continue with the next operator
 - If you cannot find stage targets in the saas file → log it as an anomaly and skip that operator
 - If MR creation fails → log the error in the thread with the specific failure reason
-- If MR creation is rejected by the content policy (the description contains a URL domain or handle the policy disallows) → replace the offending link with plain descriptive wording and retry once; only record a failure if the retry is also rejected
+- If MR creation is rejected by the content policy (the description contains a URL domain or handle the policy disallows) → remove or reword the offending text wherever it appears in the description, then retry once; only record a failure if the retry is also rejected
 - **Never skip the Slack report** — always post the parent message and at least a summary, even if everything fails
 
 ## Technical Notes
