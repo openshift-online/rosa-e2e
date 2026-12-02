@@ -46,7 +46,8 @@ WINDOW_DAYS = 7      # reporting window
 COVERAGE_DAYS = 14   # current + previous window
 PASS_RESULT = "SUCCESS"
 FAIL_RESULT = "FAILURE"
-NON_TERMINAL_RESULTS = {"PENDING", "", None}
+# Allow-list: only these count as completed builds. Anything else (PENDING,
+# RUNNING, an unexpected value) is not terminal and is excluded entirely.
 TERMINAL_RESULTS = {"SUCCESS", "FAILURE", "ABORTED", "ERROR", "UNKNOWN"}
 
 ALL_BUILDS_RE = re.compile(r"var allBuilds = (\[.*?\]);", re.S)
@@ -61,11 +62,11 @@ def log(msg: str) -> None:
 # Registry loading
 # ---------------------------------------------------------------------------
 
-def load_registry(source: str) -> list[dict]:
+def load_registry(source: str, timeout: float = 30.0) -> list[dict]:
     """Return [{'id': category_id, 'jobs': [prow_job, ...]}] from a YAML
     registry URL/path, or accept a JSON file that is a plain list of
     prow_job names (one implicit category)."""
-    data = _read_text(source)
+    data = _read_text(source, timeout)
     if source.endswith(".json"):
         names = json.loads(data)
         if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
@@ -89,9 +90,9 @@ def load_registry(source: str) -> list[dict]:
     return categories
 
 
-def _read_text(source: str) -> str:
+def _read_text(source: str, timeout: float) -> str:
     if source.startswith(("http://", "https://")):
-        return _fetch(source)["body"]
+        return _fetch(source, timeout)["body"]
     return Path(source).read_text(encoding="utf-8")
 
 
@@ -126,8 +127,16 @@ class PageSource:
         for attempt in range(self.retries + 1):
             try:
                 return _fetch(url, self.timeout)["body"]
-            except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError,
-                    OSError) as exc:
+            except urllib.error.HTTPError as exc:
+                if exc.code in (401, 403):
+                    # Denied access is not transient. Never retry it — the
+                    # task's guardrail for denied history reads.
+                    raise RuntimeError(
+                        f"denied ({exc.code}) for {url}") from exc
+                last_exc = exc
+                if attempt < self.retries:
+                    time.sleep(2 * (attempt + 1))
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
                 last_exc = exc
                 if attempt < self.retries:
                     time.sleep(2 * (attempt + 1))
@@ -228,8 +237,11 @@ def collect_job(job: str, source: PageSource, now: dt.datetime,
         seen.setdefault(b["id"], b)
     builds = sorted(seen.values(), key=lambda b: b["started"], reverse=True)
 
-    terminal = [b for b in builds
-                if b["state"] not in NON_TERMINAL_RESULTS]
+    # A page can contain builds that started after `now` (clock skew, or a
+    # pinned --now): the reporting windows end at `now`, so exclude them.
+    builds = [b for b in builds if b["started"] <= now]
+
+    terminal = [b for b in builds if b["state"] in TERMINAL_RESULTS]
     current_start = now - dt.timedelta(days=WINDOW_DAYS)
     oldest_retrieved = min((b["started"] for b in terminal), default=None)
 
@@ -334,7 +346,7 @@ def main(argv=None) -> int:
     if now is None:
         ap.error(f"--now is not an ISO timestamp: {args.now!r}")
 
-    categories = load_registry(args.registry)
+    categories = load_registry(args.registry, args.timeout)
     jobs = {j for c in categories for j in c["jobs"]}
     if args.only:
         selected = [j for j in jobs if j in set(args.only)]
