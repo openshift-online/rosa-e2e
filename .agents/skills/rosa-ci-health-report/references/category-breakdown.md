@@ -8,20 +8,22 @@ summary's size cap is paid for in placement rather than in coverage.
 
 ## When it is required
 
-On a delivered report, compose this reply whenever the summary's category lines
-do not already carry **exactly one line per configured category** of the pinned
-registry. That is the case whenever the overflow rule dropped the list,
-whenever a category has no run data (step 4 keeps those out of the summary),
-and whenever a configured category is absent from the summary for any other
-reason. When every configured category already has its own summary line, the
-inline list *is* the complete view: emit no reply and no footer pointer.
+**The first message is the full breakdown.** Every configured category of the
+pinned registry gets its own summary line — categories with data, and no-run
+categories as visible `:white_circle:` lines — so a complete report needs no
+threaded breakdown at all. Compose this reply **only** when the overflow rule
+trimmed category lines out of the summary: it exists to carry the trimmed
+remainder, nothing else. When every configured category already has its own
+summary line, the inline list *is* the complete view: emit no reply and no
+footer pointer — never compose this reply as a duplicate of a complete
+summary.
 
 A run that qualifies for scheduled silence has no report and therefore no
 breakdown. Never compose this reply, or its footer pointer, to defeat the
 scheduled silence of `no_action_required()`.
 
-The reply lives in the thread, so completeness costs the channel nothing: the
-top-level summary keeps its character limit and its scoreboard shape.
+The reply lives in the thread only as the overflow fallback, so the character
+limit costs placement, never coverage.
 
 ## Rows
 
