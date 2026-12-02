@@ -102,7 +102,11 @@ below says to, drop it otherwise. The three links are always present.
   and no-data categories included as visible
   `:white_circle: *{Category}:* no runs (<prow_filter|jobs>)` lines at the end
   of the list rather than a footer count alone — subject only to the overflow
-  rule in the pre-delivery checklist.
+  rule in the pre-delivery checklist. A category earns a `no runs` line only
+  when its non-informing current window is **complete** and held no completed
+  build; a category whose current window is incomplete is not "no runs" (its
+  unknown data counts toward the footer's partial-data clause, and its line
+  carries the `N/A (data unavailable)` rate form instead).
 - For yellow/red categories, add a **short** inline note after the trend field
   (e.g., `-- AMD64 & E2E at 40%`, `-- stale since Jun 17`, `-- 1 run in 30d`).
   Keep notes under 40 characters.

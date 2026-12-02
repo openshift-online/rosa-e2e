@@ -120,7 +120,7 @@ that symlink: Chai's clone reads refuse symlinked skill directories, and the
 workspace bundle extracts regular files only.
 
 1. **Unit tests** (no network):
-   `python3 -I -m unittest discover -s .agents/skills/rosa-ci-health-report/scripts -p 'test_*.py'`.
+   `python3 -m unittest discover -s .agents/skills/rosa-ci-health-report/scripts -p 'test_*.py'`.
    Covers the Prow page parser, window bucketing and completeness,
    `consecutive_failures`, the streak-start `before` qualifier, pagination
    exhaustion vs page-cap, fetch-error markers, and registry parsing
@@ -128,7 +128,7 @@ workspace bundle extracts regular files only.
 2. **Offline end-to-end dry run** (no network): run the collector against the
    committed mini fixtures and inspect the exact JSON a report run would
    ingest:
-   `python3 -I .agents/skills/rosa-ci-health-report/scripts/collect_history.py --registry .agents/skills/rosa-ci-health-report/fixtures/mini-registry.yaml --fixture-dir .agents/skills/rosa-ci-health-report/fixtures/prow-pages --now 2026-12-02T12:00:00Z`
+   `python3 .agents/skills/rosa-ci-health-report/scripts/collect_history.py --registry .agents/skills/rosa-ci-health-report/fixtures/mini-registry.yaml --fixture-dir .agents/skills/rosa-ci-health-report/fixtures/prow-pages --now 2026-12-02T12:00:00Z`
    (see [fixtures/README.md](fixtures/README.md)).
 3. **Live smoke test** (real Prow, one job): pick one `prow_job` from the
    registry and run with `--only` — verify the JSON shape and that the Prow

@@ -36,7 +36,8 @@ window for every non-informing registry job of the line. Print, by what is
 actually known:
 - complete current window with at least one completed build → the percentage
   and its `({pass}/{total})` counts;
-- complete current window with no completed build anywhere in the population →
+- complete current window with no pass/fail population anywhere (no
+  completed build, or only other-terminal results such as `ABORTED`) →
   `N/A (0/0)` — never `0%`, which asserts measured and all-failing;
 - incomplete current window → the figures cover the retrieved subset only and
   the run is flagged as partial coverage (step 4). Print the qualified form
@@ -51,14 +52,16 @@ only the trend field. All four forms — `trend unavailable`, `N/A (0/0)`,
 `N/A (data unavailable)` and the `, incomplete` qualifier — apply wherever a
 trend or a rate is printed, in the summary and in the threaded replies alike.
 
-**Consecutive failures**: For each job, examine the build history in reverse
-chronological order (most recent first). Count how many builds failed
-consecutively from the most recent build backward until a passing build is
-found. This count is `consecutive_failures`. If the most recent build passed,
-`consecutive_failures` is 0. If all builds in the window failed,
-`consecutive_failures` equals the total number of builds. Example: builds
-[FAIL, FAIL, FAIL, PASS, FAIL, PASS, PASS] → consecutive_failures = 3 (the
-three most recent are failures).
+**Consecutive failures**: For each job, examine the retrieved build history
+(newest first, both windows — the streak is not capped at the current window)
+and count `FAILURE` builds consecutively from the most recent build backward
+until a non-FAILURE terminal result is found: a `SUCCESS` ends the streak, and
+so does an `ABORTED`/`ERROR`/`UNKNOWN` build, because the streak is a run of
+failures, not a run of not-passes. This count is `consecutive_failures`. If
+the most recent terminal build did not fail, `consecutive_failures` is 0. If
+every retrieved build failed, `consecutive_failures` equals the total number
+of retrieved builds. Example: builds [FAIL, FAIL, FAIL, PASS, FAIL, PASS,
+PASS] → consecutive_failures = 3 (the three most recent are failures).
 
 **Gating vs non-gating pass rate**: The registry marks production
 release-gating jobs with a `gating` field (see the header doc in

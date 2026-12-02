@@ -224,6 +224,25 @@ class CollectJobTests(unittest.TestCase):
         self.assertEqual(out["previous"]["pass"], 6)
         self.assertTrue(out["previous"]["complete"])
 
+    def test_builds_after_now_are_excluded(self):
+        # Pages can contain builds newer than the pinned --now (clock skew,
+        # or a later fetch); the windows end at `now`, so such builds count
+        # nowhere — not in the rates and not as streak-breakers.
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            builds = [
+                build("1", day(0), "FAILURE", hour=15),  # after NOW (12:00)
+                build("2", day(0), "SUCCESS"),
+                build("3", day(1), "FAILURE"),
+                build("4", day(12), "SUCCESS"),
+            ]
+            write_fixture(tmp, "job", builds)
+            out = self.collect("job", tmp)
+        self.assertEqual(out["consecutive_failures"], 0)  # newest is the 03:00 pass
+        self.assertEqual(out["current"]["pass"], 1)
+        self.assertEqual(out["current"]["fail"], 1)
+        self.assertEqual(len(out["failed_runs_current"]), 1)
+
     def test_missing_fixture_is_an_error(self):
         # collect_job raises; main() turns any such failure into the per-job
         # fetch_error marker (covered end to end by the dry-run fixtures'
@@ -273,6 +292,10 @@ documented dry-run command runs): if this fails, the demo fixtures rotted."""
     def test_dry_run_output(self):
         if not (FIXTURES / "mini-registry.yaml").is_file():
             self.skipTest("fixtures not present")
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("PyYAML not installed")
         out = Path(tempfile.mkdtemp()) / "out.json"
         rc = ch.main([
             "--registry", str(FIXTURES / "mini-registry.yaml"),

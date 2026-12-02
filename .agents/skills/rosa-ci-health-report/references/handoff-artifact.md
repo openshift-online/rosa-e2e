@@ -89,9 +89,11 @@ categories:
   comparison window was incomplete (step 3). Never record `stable` for a trend
   that was not measured. This is a value convention on the existing field, not
   a schema change.
-- `pass_rate` (top-level, category and job): integer percentage, or `null` when
-  a complete current window held no completed build. Never record `0` for a
-  zero denominator — `0` asserts measured and all-failing. The existing `-1` /
+- `pass_rate` (top-level, category and job): integer percentage, or `null`
+  when a complete current window held no pass/fail population — no completed
+  build at all, or only other-terminal results such as `ABORTED` (the build
+  ran, but nothing with a pass/fail outcome to measure). Never record `0` for
+  a zero denominator — `0` asserts measured and all-failing. The existing `-1` /
   `fetch_error` convention below covers **any** incomplete current window, not
   only a fetch error, so a figure from a partly retrieved window is never
   recorded as a confirmed rate. These are value conventions on existing fields,

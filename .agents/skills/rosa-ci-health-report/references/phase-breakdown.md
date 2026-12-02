@@ -19,8 +19,13 @@ start/completion timestamps, Prow URL), keyed by `prow_job`. Join those records
 to the registry to build the `phase_run_sample`, **dropping records whose
 registry job is marked `informing: true`**: each record carries category ID,
 category display name, `prow_job`, build ID, terminal state, start/completion
-timestamps, and Prow URL. Deduplicate it by `(prow_job, build ID)` and pass that
-exact sample to the phase follow-up. Passed runs contribute no records — their
+timestamps, and Prow URL. Deduplicate it by `(category, prow_job, build ID)` —
+a job listed under two categories contributes its failed runs to each category
+that lists it, exactly as step 3 counts it in each category's rate, so both
+categories keep reconciling — and pass that exact sample to the phase
+follow-up. The follow-up's totals row counts each build once (deduplicated by
+`(prow_job, build ID)`), matching the overall report population. Passed runs
+contribute no records — their
 counts come from the step 2 aggregates — and the follow-up's per-category Passed
 values are taken from those aggregates. Informing jobs are excluded from every
 failure figure the report prints (their `*Informing:*` rollup is count-only), so
