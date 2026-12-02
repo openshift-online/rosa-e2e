@@ -124,18 +124,25 @@ workspace bundle extracts regular files only.
    Covers the Prow page parser, window bucketing and completeness,
    `consecutive_failures`, the streak-start `before` qualifier, pagination
    exhaustion vs page-cap, fetch-error markers, and registry parsing
-   (job-level `gating`/`informing` overrides).
-2. **Offline end-to-end dry run** (no network): run the collector against the
-   committed mini fixtures and inspect the exact JSON a report run would
-   ingest:
-   `python3 .agents/skills/rosa-ci-health-report/scripts/collect_history.py --registry .agents/skills/rosa-ci-health-report/fixtures/mini-registry.yaml --fixture-dir .agents/skills/rosa-ci-health-report/fixtures/prow-pages --now 2026-12-02T12:00:00Z`
-   (see [fixtures/README.md](fixtures/README.md)).
-3. **Live smoke test** (real Prow, one job): pick one `prow_job` from the
-   registry and run with `--only` — verify the JSON shape and that the Prow
-   URL resolves. Do not run the full sweep from a laptop on a schedule.
+   (job-level `gating`/`informing` overrides). No fixture files are
+   committed: the end-to-end test generates its offline set into a temp
+   dir on the fly.
+2. **Live run against today's data** (the accurate local signal): the
+   collector hits real Prow job-history pages and `--now` defaults to the
+   current time, so the windows are today's. Smoke-test one `prow_job` with
+   `--only` and verify the JSON shape and that the Prow URLs resolve, or run
+   the full sweep the way a report would. Do not run the full sweep from a
+   laptop on a schedule.
+3. **Offline dry run** (no network, for edge cases live data cannot conjure
+   on demand — a streak spanning pages, a capped retrieval, a denied job):
+   generate the fixture set locally, then run the collector against it —
+   `python3 .agents/skills/rosa-ci-health-report/scripts/make_fixtures.py --out /tmp/rosa-ci-skill-fixtures`,
+   then `collect_history.py --registry /tmp/rosa-ci-skill-fixtures/mini-registry.yaml --fixture-dir /tmp/rosa-ci-skill-fixtures/prow-pages --now 2026-12-02T12:00:00Z`.
+   The fixtures are generated, never committed — they are pinned to a
+   synthetic date and go stale by design.
 4. **Full skill walkthrough**: start a Claude Code session in this repo and ask
-   it to run the skill in *advisory mode* — execute steps 1–3 with the fixture
-   or live data and draft (but do not post) the step 4 summary. Delivery,
+   it to run the skill in *advisory mode* — execute steps 1–3 with live
+   data and draft (but do not post) the step 4 summary. Delivery,
    artifact pushes and remediation PRs are production-only actions.
 
 When editing this skill, keep the fixtures and tests in sync with any change
