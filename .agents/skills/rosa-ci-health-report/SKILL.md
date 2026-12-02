@@ -111,11 +111,16 @@ it nor you retries a denied sweep.
 
 ## Local run and test
 
-This skill is testable locally in a checkout of `openshift-online/rosa-e2e`
-(Claude Code discovers it under `.claude/skills/`):
+This skill lives under `.agents/skills/` (the agent-generic location: Codex
+discovers it natively, and Chai's workspace manager installs it into both
+`.claude/skills/` and `.agents/skills/` on pods regardless of where it comes
+from). For a local Claude Code walkthrough, create an **uncommitted** symlink
+`mkdir -p .claude && ln -sfn ../.agents/skills .claude/skills` — never commit
+that symlink: Chai's clone reads refuse symlinked skill directories, and the
+workspace bundle extracts regular files only.
 
 1. **Unit tests** (no network): `make test-chai-skill` — or directly
-   `python3 -I -m unittest discover -s .claude/skills/rosa-ci-health-report/scripts -p 'test_*.py'`.
+   `python3 -I -m unittest discover -s .agents/skills/rosa-ci-health-report/scripts -p 'test_*.py'`.
    Covers the Prow page parser, window bucketing and completeness,
    `consecutive_failures`, the streak-start `before` qualifier, pagination
    exhaustion vs page-cap, fetch-error markers, and registry parsing

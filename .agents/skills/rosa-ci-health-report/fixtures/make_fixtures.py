@@ -2,7 +2,7 @@
 """Regenerate the offline dry-run fixtures for the rosa-ci-health-report
 collector. Run from anywhere; writes into this directory:
 
-    python3 .claude/skills/rosa-ci-health-report/fixtures/make_fixtures.py
+    python3 .agents/skills/rosa-ci-health-report/fixtures/make_fixtures.py
 
 The fixture set is pinned to NOW = 2026-12-02T12:00:00Z (the --now value
 `make chai-skill-dryrun` passes) and is asserted by the DryRunTests in

@@ -6,9 +6,9 @@ network, pinned to `--now 2026-12-02T12:00:00Z`:
 ```bash
 make chai-skill-dryrun
 # or:
-python3 .claude/skills/rosa-ci-health-report/scripts/collect_history.py \
-  --registry .claude/skills/rosa-ci-health-report/fixtures/mini-registry.yaml \
-  --fixture-dir .claude/skills/rosa-ci-health-report/fixtures/prow-pages \
+python3 .agents/skills/rosa-ci-health-report/scripts/collect_history.py \
+  --registry .agents/skills/rosa-ci-health-report/fixtures/mini-registry.yaml \
+  --fixture-dir .agents/skills/rosa-ci-health-report/fixtures/prow-pages \
   --now 2026-12-02T12:00:00Z
 ```
 
