@@ -59,9 +59,14 @@ For each `prow_job` in the registry, the script:
 `pass + fail` and aborted runs never silently count as passes. PENDING (and
 any other non-terminal state) is excluded entirely as not completed.
 
-In-conversation, ingest the script's result and join it to the registry by
-`prow_job`. If the script itself fails or returns no result for a job, that job
-is a fetch error — same handling as an in-script failure below.
+In-conversation, ingest from the script's result only the per-job aggregates
+the steps need — window pass/fail counts, completeness flags,
+`consecutive_failures`, `streak_start`, `last_failure` — and join them to the
+registry by `prow_job`. The `failed_runs_current` records stay in the output
+file on the workspace for the phase-breakdown goal (which reads it there); a
+large failure population must not be pulled into the report conversation. If
+the script itself fails or returns no result for a job, that job is a fetch
+error — same handling as an in-script failure below.
 
 **Important: fetch ALL categories.** Derive categories and job counts from the
 current pinned registry, not historical fixed counts. The script must process
