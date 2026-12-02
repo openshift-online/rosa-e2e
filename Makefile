@@ -48,11 +48,11 @@ clean:
 
 # Unit tests for the rosa-ci-health-report skill's collector (no network).
 test-chai-skill:
-	python3 -I -m unittest discover -s .claude/skills/rosa-ci-health-report/scripts -p 'test_*.py'
+	python3 -I -m unittest discover -s .agents/skills/rosa-ci-health-report/scripts -p 'test_*.py'
 
 # Offline end-to-end dry run of the collector against the committed fixtures.
 chai-skill-dryrun:
-	python3 -I .claude/skills/rosa-ci-health-report/scripts/collect_history.py \
-		--registry .claude/skills/rosa-ci-health-report/fixtures/mini-registry.yaml \
-		--fixture-dir .claude/skills/rosa-ci-health-report/fixtures/prow-pages \
+	python3 -I .agents/skills/rosa-ci-health-report/scripts/collect_history.py \
+		--registry .agents/skills/rosa-ci-health-report/fixtures/mini-registry.yaml \
+		--fixture-dir .agents/skills/rosa-ci-health-report/fixtures/prow-pages \
 		--now 2026-12-02T12:00:00Z

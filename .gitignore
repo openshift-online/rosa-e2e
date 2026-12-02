@@ -46,3 +46,7 @@ Desktop.ini
 # Build output
 /bin/
 /dist/
+
+# Local Claude Code skill discovery symlink (the committed skills live in
+# .agents/skills/; a committed symlink would break chai-bot clone reads)
+.claude/skills

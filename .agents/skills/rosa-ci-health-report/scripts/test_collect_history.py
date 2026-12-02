@@ -2,7 +2,7 @@
 """Unit tests for the rosa-ci-health-report collector.
 
 Runnable offline with no third-party dependencies:
-    python3 -I -m unittest discover -s .claude/skills/rosa-ci-health-report/scripts -p 'test_*.py'
+    python3 -I -m unittest discover -s .agents/skills/rosa-ci-health-report/scripts -p 'test_*.py'
 or `make test-chai-skill`. The end-to-end test uses the committed fixtures
 under ../fixtures (the same ones `make chai-skill-dryrun` runs), so the dry-run
 demo cannot silently rot.
