@@ -29,6 +29,8 @@ The stage target's `ref` represents the latest sha that has passed through the e
 - **Do not compare against GitHub HEAD** — the pipeline determines what is ready for promotion. Use the stage target ref as the source of truth.
 - **Do not create an MR if there are no new pipeline-validated changes** — if stage ref == prod-canary ref, skip.
 - **Discover operators dynamically** — read `configs/component-deployments.yaml` at runtime rather than using a hardcoded list. This ensures new operators are automatically included.
+- **app-interface is an internal target** — `gitlab.cee.redhat.com` is a Red Hat-internal GitLab instance; MRs in `service/app-interface` are internal content. A GitLab project visibility setting of `public` on the project refers to authenticated users of that internal instance, not to the public internet. The MR description template, including its dashboard reference, is written for this internal audience.
+- **Record the source branch for unopened MRs** — a scheduled run's workspace is discarded when the run ends. When an MR ends up not created, include the pushed source branch name and its fork/namespace in that operator's threaded reply, so a later turn can open the MR from the branch.
 
 ## Operator Discovery
 
@@ -197,7 +199,7 @@ If the stage ref differs from the prod-canary ref:
 ```
 ## Monitoring and Validation
 
-- 📊 [Monitor delivery status](https://rosa-eng-dashboard.apps.engineering.openshift.org/delivery?component=<operator-name>)
+- 📊 Monitor delivery status in the ROSA engineering dashboard for `<operator-name>`.
 - 🧪 [View Prow e2e results](https://prow.ci.openshift.org/?type=periodic&job=*<operator-name>*)
 
 ## Changes
@@ -251,6 +253,7 @@ The summary statistics are included directly in the parent message (see Delivery
 - If you cannot read a saas file from app-interface → log the error in the thread and continue with the next operator
 - If you cannot find stage targets in the saas file → log it as an anomaly and skip that operator
 - If MR creation fails → log the error in the thread with the specific failure reason
+- If MR creation is rejected by the content policy (the description contains a URL domain or handle the policy disallows) → replace the offending link with plain descriptive wording and retry once; only record a failure if the retry is also rejected
 - **Never skip the Slack report** — always post the parent message and at least a summary, even if everything fails
 
 ## Technical Notes
