@@ -3,9 +3,9 @@
 
 Runnable offline with no third-party dependencies:
     python3 -I -m unittest discover -s .agents/skills/rosa-ci-health-report/scripts -p 'test_*.py'
-The end-to-end test uses the committed fixtures under ../fixtures (the
-same ones the documented dry-run command runs), so the dry-run
-demo cannot silently rot.
+No fixture files are committed: the end-to-end test generates the
+offline fixture set into a temp dir via make_fixtures.py, and the
+accurate local signal is a live run against today's Prow data.
 """
 
 from __future__ import annotations
@@ -22,8 +22,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import collect_history as ch  # noqa: E402
 
-SKILL_DIR = Path(__file__).resolve().parent.parent
-FIXTURES = SKILL_DIR / "fixtures"
 NOW = dt.datetime(2026, 12, 2, 12, 0, 0, tzinfo=dt.timezone.utc)
 CURRENT_START = NOW - dt.timedelta(days=7)   # 2026-11-25T12:00:00Z
 PREVIOUS_START = NOW - dt.timedelta(days=14)  # 2026-11-18T12:00:00Z
@@ -286,20 +284,22 @@ class RegistryTests(unittest.TestCase):
 
 
 class DryRunTests(unittest.TestCase):
-    """End-to-end against the committed fixtures (the same set the
-documented dry-run command runs): if this fails, the demo fixtures rotted."""
+    """End-to-end against the offline fixture set, generated on the fly by
+    make_fixtures.py into a temp dir (the same set the documented dry-run
+    commands use). Nothing fixture-shaped is committed."""
 
     def test_dry_run_output(self):
-        if not (FIXTURES / "mini-registry.yaml").is_file():
-            self.skipTest("fixtures not present")
         try:
             import yaml  # noqa: F401
         except ImportError:
             self.skipTest("PyYAML not installed")
-        out = Path(tempfile.mkdtemp()) / "out.json"
+        import make_fixtures
+        tmp = Path(tempfile.mkdtemp())
+        make_fixtures.main(["--out", str(tmp)])
+        out = tmp / "out.json"
         rc = ch.main([
-            "--registry", str(FIXTURES / "mini-registry.yaml"),
-            "--fixture-dir", str(FIXTURES / "prow-pages"),
+            "--registry", str(tmp / "mini-registry.yaml"),
+            "--fixture-dir", str(tmp / "prow-pages"),
             "--now", NOW.isoformat(),
             "--out", str(out),
         ])

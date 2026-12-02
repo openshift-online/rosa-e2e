@@ -18,8 +18,9 @@ Contract (see references/collect-history.md):
   by --max-pages without either proof marks the affected windows incomplete;
 - no raw HTML, no log content, no passed-run records in the output.
 
-Local testing: --fixture-dir + --now run fully offline against committed
-fixtures; see fixtures/README.md.
+Local testing: a plain run hits live Prow with today's data (--now defaults
+to the current time); for an offline run, generate the fixture set with
+scripts/make_fixtures.py --out DIR and pass --fixture-dir DIR/prow-pages.
 """
 
 from __future__ import annotations
@@ -336,7 +337,7 @@ def main(argv=None) -> int:
                     help="per-request timeout in seconds (default 30)")
     ap.add_argument("--fixture-dir", type=Path,
                     help="offline mode: read pages from this directory instead "
-                         "of the network (see fixtures/README.md)")
+                         "of the network (generate one with make_fixtures.py)")
     ap.add_argument("--now", help="ISO timestamp to run as (tests/fixtures); "
                                   "defaults to the current time")
     args = ap.parse_args(argv)
