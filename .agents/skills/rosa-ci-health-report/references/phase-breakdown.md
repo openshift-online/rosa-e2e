@@ -43,6 +43,17 @@ existing report unchanged and classify every failed run as
 
 ## Attribute failures
 
+On a report run, the sample's artifacts are too large to inspect in the
+report conversation. Delegate the attribution to a Remote Workspace goal — on
+the same workspace as the step 2 collection, whose
+`/workspace/.work/health_history.json` persists on the workspace volume
+(`/tmp` does not survive pod replacement) — passing it the sample, or the
+collector's failed-run records it was built from. The goal follows the rules
+below with the phase mapping and returns per-job
+Setup/Test-execution/Cleanup/Unknown counts; the report conversation keeps no
+`phase_run_sample` and fetches no per-run artifacts itself. A local advisory
+walkthrough may inspect inline.
+
 For every failed run in the report sample, inspect available Prow step-status,
 JUnit, and log artifacts within the mapping's time and concurrency limits.
 

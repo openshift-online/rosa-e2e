@@ -93,7 +93,10 @@ stdout) and join it to the registry by `prow_job`. The script prints a compact
 per-job JSON summary — never raw HTML or logs. Options:
 
 - `--registry URL_OR_PATH` — registry YAML (needs PyYAML) **or** a JSON file
-  that is just a list of `prow_job` names (`--job-list` as an alias).
+  that is just a list of `prow_job` names (`--job-list` as an alias). When
+  step 1 pinned a registry revision, pass that pinned URL or job list instead
+  of re-reading main, so a mid-run registry change cannot silently drop or
+  add jobs between the join and the sweep.
 - `--out FILE` — write JSON to a file instead of stdout.
 - `--only JOB` — debug only; repeatable; never use in a report run (the sweep
   must cover every registry job).
