@@ -41,6 +41,16 @@ Every footer clause other than the three links is conditional — the ones befor
 them and the `Registry drift:` clause after them alike: emit each when its rule
 below says to, drop it otherwise. The three links are always present.
 
+**Sort before composing.** Before writing any category line, sort the
+category list by health color band: green (:large_green_circle:) first, then
+yellow (:large_yellow_circle:), then red (:red_circle:), then white
+(:white_circle:) last; within a band by pass rate descending, then by name.
+Compose the lines from the sorted list — never emit them in registry order or
+in the order they were fetched. This sort is a mandatory, mechanical
+pre-composition step, not a styling preference: the delivered list must not
+match the registry's category order unless the registry order already
+coincides with the band order.
+
 **Rules:**
 - **Mandatory headline block — never omit.** Every delivered report opens with
   exactly these three lines, in this order and adjacent: the
@@ -92,11 +102,11 @@ below says to, drop it otherwise. The three links are always present.
 - `*Informing:*` is a count-only rollup for `informing: true` jobs with data
   ({passing}/{total}, no percentage, no trend — they are excluded from every
   rate). Omit the line entirely when no informing jobs have data.
-- List categories ordered by health color band: green (:large_green_circle:)
-  first, then yellow (:large_yellow_circle:), then red (:red_circle:), then
-  white (:white_circle:, no run data) last — the same order as the
-  health-indicator legend. Within a band, sort by pass rate descending, then by
-  name. **One category per line.** Never combine multiple categories on the
+- List categories in the order the mandatory pre-composition sort produced:
+  green (:large_green_circle:) first, then yellow (:large_yellow_circle:),
+  then red (:red_circle:), then white (:white_circle:, no run data) last — the
+  same order as the health-indicator legend. Within a band, pass rate
+  descending, then by name. **One category per line.** Never combine multiple categories on the
   same line with `·` separators. Every category gets its own line with its own
   emoji, pass rate, trend field, and (jobs) link — green categories included,
   and no-data categories included as visible
@@ -201,7 +211,9 @@ draft summary, verify every checklist item against the draft as delivered text
    footer is last.
 2. Check each category line's emoji against its computed band, and the list
    order against the color bands: green → yellow → red → white, within a band
-   pass rate descending then name. No-data categories appear as
+   pass rate descending then name. The delivered order must NOT equal the
+   registry's category order unless the two coincide by chance —
+   registry-order output is the single most common violation of this rule. No-data categories appear as
    `:white_circle: … no runs` lines, not only a footer count — unless the
    overflow rule trimmed them, in which case they must appear in the breakdown
    reply instead.
