@@ -520,7 +520,10 @@ func TestDailyHealthReportCompleteBreakdownContract(t *testing.T) {
 func TestDailyHealthReportOrderingAndSelfVerification(t *testing.T) {
 	doc := loadDailyHealthReportDoc(t)
 	for _, needle := range []string{
-		"ordered by health color band: green (:large_green_circle:) first, then yellow (:large_yellow_circle:), then red (:red_circle:), then white (:white_circle:, no run data) last",
+		"sort the category list by health color band: green (:large_green_circle:) first, then yellow (:large_yellow_circle:), then red (:red_circle:), then white (:white_circle:) last",
+		"never emit them in registry order",
+		"The first message is the full breakdown",
+		"never compose this reply as a duplicate of a complete summary",
 		":white_circle: *{Category}:* no runs (<prow_filter|jobs>)",
 		"Category job sets come from the registry only",
 		"suffix-anchored glob semantics",
