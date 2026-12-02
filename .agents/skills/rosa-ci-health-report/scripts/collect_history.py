@@ -19,7 +19,7 @@ Contract (see references/collect-history.md):
 - no raw HTML, no log content, no passed-run records in the output.
 
 Local testing: --fixture-dir + --now run fully offline against committed
-fixtures; see fixtures/README.md and `make chai-skill-dryrun`.
+fixtures; see fixtures/README.md.
 """
 
 from __future__ import annotations

@@ -5,7 +5,7 @@ collector. Run from anywhere; writes into this directory:
     python3 .agents/skills/rosa-ci-health-report/fixtures/make_fixtures.py
 
 The fixture set is pinned to NOW = 2026-12-02T12:00:00Z (the --now value
-`make chai-skill-dryrun` passes) and is asserted by the DryRunTests in
+the documented dry-run command passes) and is asserted by the DryRunTests in
 ../scripts/test_collect_history.py — regenerate and update those expectations
 together.
 """
