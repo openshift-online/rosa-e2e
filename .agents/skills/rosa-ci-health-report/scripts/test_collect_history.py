@@ -3,8 +3,8 @@
 
 Runnable offline with no third-party dependencies:
     python3 -I -m unittest discover -s .agents/skills/rosa-ci-health-report/scripts -p 'test_*.py'
-or `make test-chai-skill`. The end-to-end test uses the committed fixtures
-under ../fixtures (the same ones `make chai-skill-dryrun` runs), so the dry-run
+The end-to-end test uses the committed fixtures under ../fixtures (the
+same ones the documented dry-run command runs), so the dry-run
 demo cannot silently rot.
 """
 
@@ -267,8 +267,8 @@ class RegistryTests(unittest.TestCase):
 
 
 class DryRunTests(unittest.TestCase):
-    """End-to-end against the committed fixtures (same as `make
-    chai-skill-dryrun`): if this fails, the demo fixtures rotted."""
+    """End-to-end against the committed fixtures (the same set the
+documented dry-run command runs): if this fails, the demo fixtures rotted."""
 
     def test_dry_run_output(self):
         if not (FIXTURES / "mini-registry.yaml").is_file():
