@@ -143,6 +143,38 @@ certain topologies. Do not mis-classify these as environment defects:
   The shard is working as designed. Instead, classify as test bug (bucket 3)
   if the test does not correctly handle this legitimate state.
 
+### What changed since the last green run
+
+Before classifying, establish what changed between this run and the most
+recent green run of the same job, and include the summary in your first
+reply (Step 4). A failure that appears right after a concrete source change
+is rarely an environment flake; a failure with no change at all points at
+env/config or flakiness instead. This is the Prow equivalent of the Jenkins
+notifier's "changes since last build" list.
+
+- The Prow message links the failed run. Per-run artifacts live in GCS under
+  `logs/<job>/<run>/` (served raw through
+  `https://gcsweb.ci.openshift.org/gcs/test-platform-results/logs/<job>/<run>/`):
+  `started.json` carries `repo-commit`, the commit of the job's primary repo
+  (for an e2e promotion run, the operator master commit under test), and
+  `finished.json` carries pass/fail. Enumerate earlier runs from the job
+  history page
+  (`https://prow.ci.openshift.org/job-history/gs/test-platform-results/logs/<job>`)
+  and walk newest-first until a run's `finished.json` has `"passed": true`.
+- If the two `repo-commit` values differ, list the commits between them via
+  the GitHub compare API
+  (`/repos/{owner}/{repo}/compare/{previous}...{current}`) and summarize
+  subjects and authors. The repo is encoded in the job name
+  (`periodic-ci-<org>_<repo>_<branch>_<...>`).
+- If `repo-commit` is unchanged, the change is deployed config rather than
+  source: search `#rosa-prow-info` for the job's saas deployment
+  notifications in the window between the two runs (they carry the
+  app-interface commit link) and summarize those instead.
+- Best effort only. If the artifacts are unreachable, the job has no green
+  run in its recent history, or neither signal yields anything, state "no
+  change signal found" in the first reply and continue -- never block
+  triage on this step.
+
 ## Step 2: Classify into exactly one bucket
 
 Read your own failure analysis and place the failure in one of four
