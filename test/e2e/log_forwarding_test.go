@@ -95,8 +95,14 @@ func createMarkerNamespace(ctx context.Context, tc *framework.TestContext) (stri
 }
 
 // ── Customer plane: forwarder config and CloudWatch delivery ───────────────
+// The setup script forwards ALL supported control-plane log groups by default
+// (api, authentication, controller manager, scheduler, autoscaling — see
+// scripts/create-log-forwarder.sh); the specs below validate the configuration
+// and prove delivery end-to-end through the audit-bearing "api" group, whose
+// records carry a unique marker. Per-group resolution of every forwarded log
+// group is validated on the management plane from the forwarder status.
 
-var _ = Describe("Log Forwarding: Control Plane Audit Logs",
+var _ = Describe("Log Forwarding: Control Plane Logs",
 	labels.Medium, labels.Positive, labels.HCP, labels.LogForwarding, labels.CustomerFeatures, labels.DataPlane, func() {
 		BeforeEach(func() {
 			skipUnlessLogForwarding()
@@ -163,15 +169,23 @@ var _ = Describe("Log Forwarding: Control Plane Audit Logs",
 		})
 	})
 
-// ── Management plane: service-side status and SRE destination ───────────────
+// ── Management plane: forwarder status and SRE destination ──────────────────
 
-var _ = Describe("Log Forwarding: Service Plane",
+// This describe validates the status the OCM API reports for the CUSTOMER's
+// log forwarder (state, message, resolved_applications) — the service-side view
+// of the user-configured control-plane log forwarding, per
+// /api/clusters_mgmt/v1/clusters/{id}/control_plane/log_forwarders. It is NOT
+// about the SRE destination (Splunk): that path is implemented separately, and
+// audit logs are shipped there regardless of whether the customer configures
+// log forwarding. Asserting the SRE side is the Splunk spec below.
+
+var _ = Describe("Log Forwarding: Forwarder Status",
 	labels.Medium, labels.Positive, labels.HCP, labels.LogForwarding, labels.ManagementPlane, func() {
 		BeforeEach(func() {
 			skipUnlessLogForwarding()
 		})
 
-		It("should report a healthy log forwarder status from the service plane", func(ctx context.Context) {
+		It("should report a ready status with every forwarded log group resolved", func(ctx context.Context) {
 			By("Listing control-plane log forwarders via OCM")
 			forwarders, err := verifiers.ListLogForwarders(ctx, conn, cfg.ClusterID)
 			Expect(err).NotTo(HaveOccurred(), "listing log forwarders")
@@ -182,6 +196,10 @@ var _ = Describe("Log Forwarding: Service Plane",
 
 			By("Verifying the forwarder status")
 			Expect(verifiers.VerifyLogForwarderHealthy(fw)).To(Succeed())
+
+			By("Verifying every forwarded log group resolved applications")
+			Expect(verifiers.VerifyResolvedApplications(fw)).To(Succeed())
+
 			if status := fw.Status(); status != nil && !status.Empty() {
 				GinkgoWriter.Printf("log forwarder %s status: state=%q message=%q resolved applications=%v\n",
 					fw.ID(), status.State(), status.Message(), status.ResolvedApplications())

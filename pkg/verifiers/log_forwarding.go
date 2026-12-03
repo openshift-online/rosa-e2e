@@ -124,6 +124,123 @@ func ForwarderGroupIDs(fw *cmv1.LogForwarder) []string {
 	return ids
 }
 
+// LogGroupApplications maps each supported control-plane log group to the
+// applications the product documentation lists for it. Selecting a group
+// collects all of its applications, and the forwarder status reports the
+// applications the service actually resolved — the per-group validation signal.
+// Keys are normalized group IDs (see normalizeGroupID): the API reports "api"
+// but other group names contain spaces ("controller manager").
+var LogGroupApplications = map[string][]string{
+	"api": {
+		"audit-webhook", "kube-apiserver", "oauth-openshift", "openshift-apiserver",
+		"openshift-oauth-apiserver", "packageserver", "validation-webhook",
+	},
+	"authentication": {
+		"ignition-server", "konnectivity-agent",
+	},
+	"controllermanager": {
+		"aws-ebs-csi-driver-controller", "capi-provider-controller-manager", "catalog-operator",
+		"cloud-controller-manager", "cloud-credential-operator", "cloud-network-config-controller",
+		"cluster-network-operator", "cluster-node-tuning-operator", "cluster-policy-controller",
+		"cluster-version-operator", "control-plane-operator", "control-plane-pki-operator",
+		"csi-snapshot-controller-operator", "csi-snapshot-controller", "dns-operator",
+		"hosted-cluster-config-operator", "ingress-operator", "kube-controller-manager",
+		"machine-approver", "multus-admission-controller", "network-node-identity",
+		"olm-operator", "openshift-controller-manager", "openshift-route-controller-manager",
+		"ovnkube-control-plane",
+	},
+	"scheduler": {
+		"kube-scheduler",
+	},
+	"autoscaling": {
+		"karpenter", "karpenter-operator",
+	},
+}
+
+// normalizeGroupID folds a log group name to a stable key so that "controller
+// manager", "controller-manager" and "controller_manager" all match.
+func normalizeGroupID(id string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(id) {
+		switch r {
+		case ' ', '-', '_':
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// VerifyResolvedApplications validates, from the forwarder status the OCM API
+// reports (state, message, resolved_applications), that the service resolved
+// applications for every configured log group. The audit-bearing "api" group
+// must resolve all of its applications; every other configured group must
+// resolve at least one of its documented applications (versions add and remove
+// individual applications, so only presence per group is asserted there).
+func VerifyResolvedApplications(fw *cmv1.LogForwarder) error {
+	status := fw.Status()
+	if status == nil || status.Empty() {
+		return fmt.Errorf("log forwarder %s has no status reported yet", fw.ID())
+	}
+	resolved := status.ResolvedApplications()
+	if len(resolved) == 0 {
+		return fmt.Errorf("log forwarder %s resolved no applications (state %q, message %q)",
+			fw.ID(), status.State(), status.Message())
+	}
+
+	groups := fw.Groups()
+	if len(groups) == 0 {
+		// Application-selected forwarder: the audit-bearing applications must
+		// all be resolved (the caller already requires an audit-bearing
+		// selection).
+		return requireAllResolved(fw.ID(), "audit-bearing applications", AuditBearingApplications, resolved)
+	}
+
+	for _, group := range groups {
+		if group == nil {
+			continue
+		}
+		applications, known := LogGroupApplications[normalizeGroupID(group.ID())]
+		if !known {
+			// Unknown group (newer than this mapping): require any resolved
+			// application rather than failing on the mapping's age.
+			continue
+		}
+		if normalizeGroupID(group.ID()) == "api" {
+			if err := requireAllResolved(fw.ID(), "\"api\" log group", applications, resolved); err != nil {
+				return err
+			}
+			continue
+		}
+		if !anyResolved(applications, resolved) {
+			return fmt.Errorf("log forwarder %s resolved no application of the %q log group "+
+				"(expected one of %v; resolved: %v)", fw.ID(), group.ID(), applications, resolved)
+		}
+	}
+	return nil
+}
+
+// requireAllResolved asserts every expected application appears in resolved.
+func requireAllResolved(forwarderID, what string, expected, resolved []string) error {
+	for _, app := range expected {
+		if !slices.Contains(resolved, app) {
+			return fmt.Errorf("log forwarder %s did not resolve %s: %q missing "+
+				"(resolved: %v)", forwarderID, what, app, resolved)
+		}
+	}
+	return nil
+}
+
+// anyResolved reports whether any expected application appears in resolved.
+func anyResolved(expected, resolved []string) bool {
+	for _, app := range expected {
+		if slices.Contains(resolved, app) {
+			return true
+		}
+	}
+	return false
+}
+
 // failedLogForwarderStates are substrings of forwarder status states that indicate
 // the service-side pipeline is not delivering. Exact state values are not part of
 // a public contract, so matching is by these conservative failure markers.
