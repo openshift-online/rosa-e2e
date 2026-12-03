@@ -431,6 +431,25 @@ categories:
       - name: OSD CCS AWS AD
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-osd-aws-integration-ocm-fvt-periodic-cs-osd-ccs-aws-ad-integration-main
         informing: true
+  - id: ocm-fvt-classic-prd
+    name: OCM FVT Classic PROD
+    scope: component
+    components:
+      - clusters-service
+    prow_filter: https://prow.ci.openshift.org/?type=periodic&job=*ocm-fvt-rosa-classic-production*
+    gating: false
+    team:
+      id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
+      name: ROSA Cluster Service Focaccia
+      slack_channel: rosa-coffee-focaccia
+      slack_alias: team-rosa-coffee
+    labels:
+      - ci-failure
+      - ocm-fvt
+      - clusters-service
+    jobs:
+      - name: STS AD
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-classic-production-ocm-fvt-periodic-cs-rosa-sts-ad-production-main
   - id: ocm-fvt-gcp-stg
     name: OCM FVT GCP STG
     scope: component
@@ -467,6 +486,25 @@ categories:
       - name: GCP Firewall Rules
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-osd-gcp-staging-ocm-fvt-periodic-cs-osd-gcp-firewall-rules-staging-main
         gating: false
+  - id: ocm-fvt-gcp-prd
+    name: OCM FVT GCP PROD
+    scope: component
+    components:
+      - clusters-service
+    prow_filter: https://prow.ci.openshift.org/?type=periodic&job=*ocm-fvt-osd-gcp-production*
+    gating: false
+    team:
+      id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
+      name: ROSA Cluster Service Focaccia
+      slack_channel: rosa-coffee-focaccia
+      slack_alias: team-rosa-coffee
+    labels:
+      - ci-failure
+      - ocm-fvt
+      - clusters-service
+    jobs:
+      - name: GCP CCS AD
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-osd-gcp-production-ocm-fvt-periodic-cs-osd-ccs-gcp-ad-production-main
   - id: ocm-fvt-osdfm-int
     name: OCM FVT OSDFM INT
     scope: component
