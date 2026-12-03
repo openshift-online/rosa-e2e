@@ -201,7 +201,7 @@ The gating population's current window is complete and genuinely held no complet
 :large_green_circle: *ROSA HCP E2E:* 92% (23/25) :left_right_arrow: (<prow_filter|jobs>)
 ...
 
-_1 category skipped (no runs) · partial data (4 jobs unavailable) · full breakdown in thread (19 categories) · <https://sippy.dptools.openshift.org/sippy-ng/release/rosa-stage|Sippy> · <https://prow.ci.openshift.org/?type=periodic&job=*rosa*|Prow> · <https://rosa-eng-dashboard.apps.engineering.openshift.org/executive#ci-health|Dashboard>_
+_1 category skipped (no runs) · partial data (4 jobs unavailable) · full breakdown in thread (21 categories) · <https://sippy.dptools.openshift.org/sippy-ng/release/rosa-stage|Sippy> · <https://prow.ci.openshift.org/?type=periodic&job=*rosa*|Prow> · <https://rosa-eng-dashboard.apps.engineering.openshift.org/executive#ci-health|Dashboard>_
 ```
 
 An incomplete current window reduces coverage, not the pass rate: the unretrieved jobs are excluded from the denominators and never counted as failures. Availability is decided per line: here the four unretrieved jobs are all non-gating and none belongs to the listed category, so the gating rollup and that category keep complete windows, while the non-gating rollup is qualified `, incomplete` and loses its trend. The header carries no counts, so the footer's partial-data clause is what qualifies the 85%. The remaining category lines are elided here as `...`. The skipped category is not among them, so the footer also points at the complete category breakdown reply, where every configured category appears one row each.
@@ -225,7 +225,7 @@ Nothing was retrieved, so nothing is known. `N/A (data unavailable)` says exactl
 :large_yellow_circle: *FVT HCP Integration:* 60% (6/10) -- :left_right_arrow -- 2 jobs no runs (<prow_filter|jobs>)
 :red_circle: *ROSA CX E2E:* 33% (2/6) -- :chart_with_downwards_trend -- KMS + Shared VPC down (<prow_filter|jobs>)
 
-_2 categories skipped (no runs) · full breakdown in thread (19 categories) · <https://sippy.dptools.openshift.org/sippy-ng/release/rosa-stage|Sippy> · <https://prow.ci.openshift.org/?type=periodic&job=*rosa*|Prow> · <https://rosa-eng-dashboard.apps.engineering.openshift.org/executive#ci-health|Dashboard>_
+_2 categories skipped (no runs) · full breakdown in thread (21 categories) · <https://sippy.dptools.openshift.org/sippy-ng/release/rosa-stage|Sippy> · <https://prow.ci.openshift.org/?type=periodic&job=*rosa*|Prow> · <https://rosa-eng-dashboard.apps.engineering.openshift.org/executive#ci-health|Dashboard>_
 ```
 
 The notes were already at their 40-character cap and the list still did not fit, so the green lines — the front of the list — give way first; the red and yellow lines stay in the first message. The headline block, the footer and every rate stand unchanged, and every configured category, the trimmed greens and the 2 with no runs included, appears one row each in the complete category breakdown reply.
