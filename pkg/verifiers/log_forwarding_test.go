@@ -40,6 +40,23 @@ func TestAuditEventForMarker(t *testing.T) {
 		}
 	})
 
+	t.Run("record for an object inside the marker namespace", func(t *testing.T) {
+		// Observed on a live cluster: controllers creating objects inside the
+		// marker namespace arrive before the namespace's own create record;
+		// their objectRef.name is the object, not the namespace.
+		scopedRecord := `{"kind":"Event","apiVersion":"audit.k8s.io/v1","verb":"create",` +
+			`"stage":"ResponseComplete","objectRef":{"kind":"ServiceAccount","namespace":"` + marker + `",` +
+			`"name":"default"},"user":{"username":"system:serviceaccount:kube-system:service-account-controller"}}`
+		events := []cwtypes.FilteredLogEvent{{Message: strPtr(scopedRecord)}}
+		doc, err := AuditEventForMarker(events, marker)
+		if err != nil {
+			t.Fatalf("expected namespace-scoped audit record to match, got error: %v", err)
+		}
+		if doc["verb"] != "create" {
+			t.Errorf("expected verb create, got %v", doc["verb"])
+		}
+	})
+
 	t.Run("marker present but not an audit record", func(t *testing.T) {
 		events := []cwtypes.FilteredLogEvent{{Message: strPtr(plainLine + " " + marker)}}
 		_, err := AuditEventForMarker(events, marker)
