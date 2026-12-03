@@ -103,6 +103,32 @@ func TestFindCloudWatchLogForwarder(t *testing.T) {
 		}
 	})
 
+	t.Run("non-audit forwarder ahead of a valid one", func(t *testing.T) {
+		fw, err := FindCloudWatchLogForwarder([]*cmv1.LogForwarder{
+			newForwarder(t, "other-logs", []string{"scheduler"}, nil),
+			newForwarder(t, "rosa-e2e-logs", []string{"api"}, nil),
+		}, "rosa-e2e-logs")
+		if err != nil {
+			t.Fatalf("a scheduler-only forwarder ahead of a valid one must not fail the search: %v", err)
+		}
+		if fw.Cloudwatch().LogGroupName() != "rosa-e2e-logs" {
+			t.Errorf("expected the api forwarder, got log group %s", fw.Cloudwatch().LogGroupName())
+		}
+	})
+
+	t.Run("wrong-group forwarder ahead of a matching one", func(t *testing.T) {
+		fw, err := FindCloudWatchLogForwarder([]*cmv1.LogForwarder{
+			newForwarder(t, "other-group", []string{"api"}, nil),
+			newForwarder(t, "rosa-e2e-logs", []string{"api"}, nil),
+		}, "rosa-e2e-logs")
+		if err != nil {
+			t.Fatalf("a mismatched-group forwarder ahead of a matching one must not fail the search: %v", err)
+		}
+		if fw.Cloudwatch().LogGroupName() != "rosa-e2e-logs" {
+			t.Errorf("expected the matching forwarder, got log group %s", fw.Cloudwatch().LogGroupName())
+		}
+	})
+
 	t.Run("wrong log group", func(t *testing.T) {
 		_, err := FindCloudWatchLogForwarder(
 			[]*cmv1.LogForwarder{newForwarder(t, "other-group", []string{"api"}, nil)}, "rosa-e2e-logs")

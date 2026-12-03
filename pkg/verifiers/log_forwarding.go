@@ -54,27 +54,46 @@ func ListLogForwarders(ctx context.Context, conn *sdk.Connection, clusterID stri
 }
 
 // FindCloudWatchLogForwarder returns the forwarder with a CloudWatch destination
-// and validates that its selection covers the audit-bearing "api" log group. When
-// expectedLogGroup is not empty, the configured log group must match it.
+// that selects the audit-bearing "api" log group. When expectedLogGroup is not
+// empty, the configured log group must match it. Multiple forwarders are
+// supported, so every CloudWatch candidate is examined before rejecting the
+// configuration: a non-audit forwarder ahead of a valid one must not fail the
+// search.
 func FindCloudWatchLogForwarder(forwarders []*cmv1.LogForwarder, expectedLogGroup string) (*cmv1.LogForwarder, error) {
+	var cloudWatchForwarders []*cmv1.LogForwarder
 	for _, fw := range forwarders {
-		cw := fw.Cloudwatch()
-		if cw == nil || cw.Empty() {
+		if fw.Cloudwatch() != nil && !fw.Cloudwatch().Empty() {
+			cloudWatchForwarders = append(cloudWatchForwarders, fw)
+		}
+	}
+	if len(cloudWatchForwarders) == 0 {
+		return nil, fmt.Errorf("no control-plane log forwarder with a CloudWatch destination found " +
+			"(run rosa create log-forwarder with a cloudwatch config selecting the \"api\" group)")
+	}
+
+	for _, fw := range cloudWatchForwarders {
+		if !forwardsAuditLogs(fw) {
 			continue
 		}
-		if !forwardsAuditLogs(fw) {
-			return nil, fmt.Errorf("log forwarder %s forwards to CloudWatch but does not select the audit-bearing "+
-				"\"api\" log group or any audit-bearing application (groups: %v, applications: %v)",
-				fw.ID(), ForwarderGroupIDs(fw), fw.Applications())
-		}
-		if expectedLogGroup != "" && cw.LogGroupName() != expectedLogGroup {
-			return nil, fmt.Errorf("log forwarder %s targets CloudWatch log group %q, expected %q",
-				fw.ID(), cw.LogGroupName(), expectedLogGroup)
+		if expectedLogGroup != "" && fw.Cloudwatch().LogGroupName() != expectedLogGroup {
+			continue
 		}
 		return fw, nil
 	}
-	return nil, fmt.Errorf("no control-plane log forwarder with a CloudWatch destination found " +
-		"(run rosa create log-forwarder with a cloudwatch config selecting the \"api\" group)")
+
+	// No candidate matched: describe every CloudWatch forwarder so the failure
+	// names the actual selections and destinations.
+	var found []string
+	for _, fw := range cloudWatchForwarders {
+		found = append(found, fmt.Sprintf("%s (groups: %v, applications: %v, log group: %q)",
+			fw.ID(), ForwarderGroupIDs(fw), fw.Applications(), fw.Cloudwatch().LogGroupName()))
+	}
+	if expectedLogGroup != "" {
+		return nil, fmt.Errorf("no CloudWatch log forwarder selects the audit-bearing \"api\" log group "+
+			"and targets log group %q; found: %s", expectedLogGroup, strings.Join(found, "; "))
+	}
+	return nil, fmt.Errorf("no CloudWatch log forwarder selects the audit-bearing \"api\" log group or "+
+		"any audit-bearing application; found: %s", strings.Join(found, "; "))
 }
 
 // forwardsAuditLogs reports whether the forwarder selects the "api" log group or
@@ -186,7 +205,7 @@ func filterLogEvents(ctx context.Context, client *cloudwatchlogs.Client,
 			return nil, fmt.Errorf("filtering CloudWatch log events in %s: %w", logGroup, err)
 		}
 		events = append(events, resp.Events...)
-		if resp.NextToken == nil || len(resp.Events) == 0 {
+		if resp.NextToken == nil {
 			break
 		}
 		nextToken = resp.NextToken
@@ -281,6 +300,7 @@ func SearchSplunkForMarker(ctx context.Context, endpoint, token, index, marker s
 	form := url.Values{}
 	form.Set("search", search)
 	form.Set("exec_mode", "oneshot")
+	form.Set("output_mode", "json")
 	form.Set("earliest_time", earliest.Add(-2*time.Minute).UTC().Format(time.RFC3339))
 	form.Set("latest_time", time.Now().Add(5*time.Minute).UTC().Format(time.RFC3339))
 	form.Set("count", "100")
@@ -308,9 +328,9 @@ func SearchSplunkForMarker(ctx context.Context, endpoint, token, index, marker s
 		return 0, fmt.Errorf("Splunk search failed with status %d", resp.StatusCode)
 	}
 
-	// One-shot searches with output omitted return a JSON array of results when
-	// called with default output; some deployments return {"results": [...]}. The
-	// marker is unique, so only the count matters.
+	// output_mode=json returns either a bare JSON array of results or
+	// {"results": [...]}; both decoders are accepted. The marker is unique, so
+	// only the count matters.
 	var results []map[string]any
 	if err := json.Unmarshal(body, &results); err != nil {
 		var wrapper struct {
