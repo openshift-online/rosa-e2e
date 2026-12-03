@@ -214,15 +214,19 @@ elif [[ "$(jq 'length' <<<"${EXISTING_FORWARDERS}")" -gt 0 ]]; then
   exit 1
 else
   echo "--- Creating log forwarder (groups: ${LOG_FORWARDER_GROUPS}) ---"
-  # Render the comma-separated group list as a YAML flow sequence.
-  GROUPS_YAML=$(jq -Rn --arg groups "${LOG_FORWARDER_GROUPS}" \
-    '($groups | split(",") | map(gsub("^ +| +$"; ""))) as $gs | "[" + (($gs | map("\"" + . + "\"")) | join(", ")) + "]"')
+  # Render the comma-separated group list as a YAML block sequence nested in
+  # the cloudwatch mapping (the rosa CLI's parser rejects flow sequences
+  # ([a, b]) for this field, and groups/applications live under the
+  # destination, not at the top level).
+  GROUPS_YAML=$(jq -Rrn --arg groups "${LOG_FORWARDER_GROUPS}" \
+    '($groups | split(",") | map(gsub("^ +| +$"; ""))) | map("    - \"" + . + "\"") | join("\n")')
   FWD_CONFIG=$(new_temp_file)
   cat >"${FWD_CONFIG}" <<EOF
 cloudwatch:
   cloudwatch_log_role_arn: "${ROLE_ARN}"
   cloudwatch_log_group_name: "${LOG_FORWARDER_LOG_GROUP}"
-  groups: ${GROUPS_YAML}
+  groups:
+${GROUPS_YAML}
 EOF
   rosa create log-forwarder -c "${CLUSTER_REF}" --log-fwd-config "${FWD_CONFIG}"
   FORWARDER_CREATED=true
