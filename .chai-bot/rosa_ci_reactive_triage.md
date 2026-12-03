@@ -163,7 +163,7 @@ notifier's "changes since last build" list.
   and walk newest-first until a run's `finished.json` has `"passed": true`.
 - If the two `repo-commit` values differ, list the commits between them via
   the GitHub compare API
-  (`/repos/{owner}/{repo}/compare/{previous}...{current}`) and summarize
+  (`/repos/<owner>/<repo>/compare/<previous>...<current>`) and summarize
   subjects and authors. The repo is encoded in the job name
   (`periodic-ci-<org>_<repo>_<branch>_<...>`).
 - If `repo-commit` is unchanged, the change is deployed config rather than
