@@ -50,29 +50,55 @@ fi
 # Step 0: Delete the control-plane log forwarder while the cluster still exists (the
 # forwarder is cluster-scoped OCM config; `rosa delete log-forwarder` cannot find it
 # after cluster deletion), then remove the destination resources created by
-# scripts/create-log-forwarder.sh. Deleting the forwarder stops forwarding but does
-# NOT delete stored logs, so the log group and IAM role are removed here too.
+# scripts/create-log-forwarder.sh. Only resources the setup script CREATED are deleted:
+# reused destinations (and their existing logs) are preserved, per the ownership flags
+# the setup script records in the cluster env file.
 LOG_FORWARDING_ENABLED="${LOG_FORWARDING_ENABLED:-false}"
 if [[ "${LOG_FORWARDING_ENABLED}" == "true" ]]; then
   LOG_FORWARDER_LOG_GROUP="${LOG_FORWARDER_LOG_GROUP:-}"
   LOG_FORWARDER_ROLE_NAME="${LOG_FORWARDER_ROLE_NAME:-}"
+  # The region setup created the destination in, recorded by the setup script; falls
+  # back to the same REGION/AWS_REGION resolution setup uses.
+  LOG_FORWARDER_REGION="${LOG_FORWARDER_REGION:-${REGION:-${AWS_REGION:-us-east-2}}}"
+  LOG_FORWARDER_CREATED="${LOG_FORWARDER_CREATED:-false}"
+  LOG_FORWARDER_LOG_GROUP_CREATED="${LOG_FORWARDER_LOG_GROUP_CREATED:-false}"
+  LOG_FORWARDER_ROLE_CREATED="${LOG_FORWARDER_ROLE_CREATED:-false}"
+
   echo ""
-  echo "--- Deleting log forwarders ---"
-  for FWD_ID in $(rosa list log-forwarder -c "${CLUSTER_NAME:-${CLUSTER_ID}}" -o json 2>/dev/null \
-    | jq -r '.[].id' 2>/dev/null); do
-    echo "Deleting log forwarder ${FWD_ID}"
-    rosa delete log-forwarder -c "${CLUSTER_NAME:-${CLUSTER_ID}}" "${FWD_ID}" --yes 2>/dev/null || true
-  done
-  if [[ -n "${LOG_FORWARDER_ROLE_NAME}" ]]; then
-    echo "--- Deleting IAM role ${LOG_FORWARDER_ROLE_NAME} ---"
-    aws iam delete-role-policy --role-name "${LOG_FORWARDER_ROLE_NAME}" \
-      --policy-name Allow-CloudWatch-Writes 2>/dev/null || true
-    aws iam delete-role --role-name "${LOG_FORWARDER_ROLE_NAME}" 2>/dev/null || true
+  echo "--- Cleaning up control-plane log forwarding ---"
+  if [[ "${LOG_FORWARDER_CREATED}" == "true" ]]; then
+    for FWD_ID in $(rosa list log-forwarders -c "${CLUSTER_NAME:-${CLUSTER_ID}}" -o json 2>/dev/null \
+      | jq -r '.[].id' 2>/dev/null); do
+      echo "Deleting log forwarder ${FWD_ID}"
+      if ! rosa delete log-forwarder -c "${CLUSTER_NAME:-${CLUSTER_ID}}" "${FWD_ID}" --yes; then
+        echo "WARNING: failed to delete log forwarder ${FWD_ID}; remove it manually if it persists after cluster deletion"
+      fi
+    done
+  else
+    echo "Keeping pre-existing log forwarders (not created by the setup script); the cluster-scoped configuration is removed with the cluster"
   fi
-  if [[ -n "${LOG_FORWARDER_LOG_GROUP}" ]]; then
-    echo "--- Deleting CloudWatch log group ${LOG_FORWARDER_LOG_GROUP} ---"
-    aws logs delete-log-group --region "${REGION}" \
-      --log-group-name "${LOG_FORWARDER_LOG_GROUP}" 2>/dev/null || true
+  if [[ "${LOG_FORWARDER_ROLE_CREATED}" == "true" && -n "${LOG_FORWARDER_ROLE_NAME}" ]]; then
+    echo "--- Deleting IAM role ${LOG_FORWARDER_ROLE_NAME} ---"
+    if ! OUT=$(aws iam delete-role-policy --role-name "${LOG_FORWARDER_ROLE_NAME}" \
+      --policy-name Allow-CloudWatch-Writes 2>&1); then
+      if ! grep -qE "NoSuchEntity" <<<"${OUT}"; then
+        echo "WARNING: failed to detach policy from IAM role ${LOG_FORWARDER_ROLE_NAME}: ${OUT}"
+      fi
+    fi
+    if ! OUT=$(aws iam delete-role --role-name "${LOG_FORWARDER_ROLE_NAME}" 2>&1); then
+      if ! grep -qE "NoSuchEntity" <<<"${OUT}"; then
+        echo "WARNING: failed to delete IAM role ${LOG_FORWARDER_ROLE_NAME}: ${OUT}"
+      fi
+    fi
+  fi
+  if [[ "${LOG_FORWARDER_LOG_GROUP_CREATED}" == "true" && -n "${LOG_FORWARDER_LOG_GROUP}" ]]; then
+    echo "--- Deleting CloudWatch log group ${LOG_FORWARDER_LOG_GROUP} (region ${LOG_FORWARDER_REGION}) ---"
+    if ! OUT=$(aws logs delete-log-group --region "${LOG_FORWARDER_REGION}" \
+      --log-group-name "${LOG_FORWARDER_LOG_GROUP}" 2>&1); then
+      if ! grep -qE "ResourceNotFoundException" <<<"${OUT}"; then
+        echo "WARNING: failed to delete log group ${LOG_FORWARDER_LOG_GROUP} in ${LOG_FORWARDER_REGION}: ${OUT}"
+      fi
+    fi
   fi
 fi
 
