@@ -214,11 +214,14 @@ func filterLogEvents(ctx context.Context, client *cloudwatchlogs.Client,
 }
 
 // AuditEventForMarker parses CloudWatch events and returns the first Kubernetes
-// audit record whose objectRef.name matches the marker (the audit trail of the
-// marker namespace create/delete). Events may carry the audit record directly or
-// wrapped as {"application": ..., "message": "<audit json>"}; both shapes are
-// unwrapped. A non-empty error means the marker events that arrived are not
-// parseable audit records — i.e. forwarding delivers, but not audit content.
+// audit record that references the marker namespace. Events may carry the audit
+// record directly or wrapped as {"application": ..., "message": "<audit json>"};
+// both shapes are unwrapped. A record matches when the marker is its object
+// (objectRef.name, e.g. the namespace create/delete) OR its namespace
+// (objectRef.namespace, e.g. controllers creating objects inside the marker
+// namespace — observed to arrive before the namespace's own create record). A
+// non-empty error means the marker events that arrived are not parseable audit
+// records — i.e. forwarding delivers, but not audit content.
 func AuditEventForMarker(events []cwtypes.FilteredLogEvent, marker string) (map[string]any, error) {
 	var rawCandidates []string
 	for _, event := range events {
@@ -226,7 +229,7 @@ func AuditEventForMarker(events []cwtypes.FilteredLogEvent, marker string) (map[
 			continue
 		}
 		if doc, ok := parseAuditDocument(*event.Message); ok {
-			if objectRefName(doc) == marker {
+			if objectRefName(doc) == marker || objectRefNamespace(doc) == marker {
 				return doc, nil
 			}
 		}
@@ -240,7 +243,7 @@ func AuditEventForMarker(events []cwtypes.FilteredLogEvent, marker string) (map[
 		sample = sample[:300] + "..."
 	}
 	return nil, fmt.Errorf("marker %q found in %d CloudWatch event(s) but none parse as a Kubernetes audit "+
-		"record for that object; first event: %s", marker, len(rawCandidates), sample)
+		"record referencing that namespace; first event: %s", marker, len(rawCandidates), sample)
 }
 
 // parseAuditDocument parses a message as an audit record, unwrapping the
@@ -290,6 +293,16 @@ func objectRefName(doc map[string]any) string {
 	}
 	name, _ := objectRef["name"].(string)
 	return name
+}
+
+// objectRefNamespace reads doc["objectRef"]["namespace"] from a parsed audit record.
+func objectRefNamespace(doc map[string]any) string {
+	objectRef, ok := doc["objectRef"].(map[string]any)
+	if !ok {
+		return ""
+	}
+	namespace, _ := objectRef["namespace"].(string)
+	return namespace
 }
 
 // SearchSplunkForMarker runs a one-shot Splunk search for the marker over the
