@@ -47,6 +47,35 @@ if [[ -n "${OPERATOR_ROLE_PREFIX}" ]]; then
   echo "Operator role prefix: ${OPERATOR_ROLE_PREFIX}"
 fi
 
+# Step 0: Delete the control-plane log forwarder while the cluster still exists (the
+# forwarder is cluster-scoped OCM config; `rosa delete log-forwarder` cannot find it
+# after cluster deletion), then remove the destination resources created by
+# scripts/create-log-forwarder.sh. Deleting the forwarder stops forwarding but does
+# NOT delete stored logs, so the log group and IAM role are removed here too.
+LOG_FORWARDING_ENABLED="${LOG_FORWARDING_ENABLED:-false}"
+if [[ "${LOG_FORWARDING_ENABLED}" == "true" ]]; then
+  LOG_FORWARDER_LOG_GROUP="${LOG_FORWARDER_LOG_GROUP:-}"
+  LOG_FORWARDER_ROLE_NAME="${LOG_FORWARDER_ROLE_NAME:-}"
+  echo ""
+  echo "--- Deleting log forwarders ---"
+  for FWD_ID in $(rosa list log-forwarder -c "${CLUSTER_NAME:-${CLUSTER_ID}}" -o json 2>/dev/null \
+    | jq -r '.[].id' 2>/dev/null); do
+    echo "Deleting log forwarder ${FWD_ID}"
+    rosa delete log-forwarder -c "${CLUSTER_NAME:-${CLUSTER_ID}}" "${FWD_ID}" --yes 2>/dev/null || true
+  done
+  if [[ -n "${LOG_FORWARDER_ROLE_NAME}" ]]; then
+    echo "--- Deleting IAM role ${LOG_FORWARDER_ROLE_NAME} ---"
+    aws iam delete-role-policy --role-name "${LOG_FORWARDER_ROLE_NAME}" \
+      --policy-name Allow-CloudWatch-Writes 2>/dev/null || true
+    aws iam delete-role --role-name "${LOG_FORWARDER_ROLE_NAME}" 2>/dev/null || true
+  fi
+  if [[ -n "${LOG_FORWARDER_LOG_GROUP}" ]]; then
+    echo "--- Deleting CloudWatch log group ${LOG_FORWARDER_LOG_GROUP} ---"
+    aws logs delete-log-group --region "${REGION}" \
+      --log-group-name "${LOG_FORWARDER_LOG_GROUP}" 2>/dev/null || true
+  fi
+fi
+
 # Step 1: Delete the cluster
 echo ""
 echo "--- Deleting cluster ---"
