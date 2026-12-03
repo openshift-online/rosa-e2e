@@ -16,7 +16,7 @@ CLUSTER_NAME="${CLUSTER_NAME:-}"
 CLUSTER_ID="${CLUSTER_ID:-}"
 VPC_ID="${VPC_ID:-}"
 VPC_STACK_NAME="${VPC_STACK_NAME:-}"
-REGION="${AWS_REGION:-us-east-2}"
+REGION="${REGION:-${AWS_REGION:-us-east-2}}"
 OIDC_CONFIG_ID="${OIDC_CONFIG_ID:-}"
 
 if [[ -z "${CLUSTER_NAME}" && -z "${CLUSTER_ID}" ]]; then
@@ -52,28 +52,51 @@ fi
 # after cluster deletion), then remove the destination resources created by
 # scripts/create-log-forwarder.sh. Only resources the setup script CREATED are deleted:
 # reused destinations (and their existing logs) are preserved, per the ownership flags
-# the setup script records in the cluster env file.
+# the setup script records in the cluster env file. When the setup-created forwarder's
+# ID was recorded, exactly that ID is deleted — never a replacement created after
+# setup. Any cleanup failure sets LOG_FORWARDING_CLEANUP_INCOMPLETE so the env file
+# (which holds the names, region and ownership needed for a retry) is kept at the end.
+LOG_FORWARDING_CLEANUP_INCOMPLETE=false
 LOG_FORWARDING_ENABLED="${LOG_FORWARDING_ENABLED:-false}"
 if [[ "${LOG_FORWARDING_ENABLED}" == "true" ]]; then
   LOG_FORWARDER_LOG_GROUP="${LOG_FORWARDER_LOG_GROUP:-}"
   LOG_FORWARDER_ROLE_NAME="${LOG_FORWARDER_ROLE_NAME:-}"
   # The region setup created the destination in, recorded by the setup script; falls
-  # back to the same REGION/AWS_REGION resolution setup uses.
+  # back to the same REGION/AWS_REGION resolution setup uses (REGION is preserved from
+  # the environment, not overwritten).
   LOG_FORWARDER_REGION="${LOG_FORWARDER_REGION:-${REGION:-${AWS_REGION:-us-east-2}}}"
   LOG_FORWARDER_CREATED="${LOG_FORWARDER_CREATED:-false}"
+  LOG_FORWARDER_ID="${LOG_FORWARDER_ID:-}"
   LOG_FORWARDER_LOG_GROUP_CREATED="${LOG_FORWARDER_LOG_GROUP_CREATED:-false}"
   LOG_FORWARDER_ROLE_CREATED="${LOG_FORWARDER_ROLE_CREATED:-false}"
 
   echo ""
   echo "--- Cleaning up control-plane log forwarding ---"
   if [[ "${LOG_FORWARDER_CREATED}" == "true" ]]; then
-    for FWD_ID in $(rosa list log-forwarders -c "${CLUSTER_NAME:-${CLUSTER_ID}}" -o json 2>/dev/null \
-      | jq -r '.[].id' 2>/dev/null); do
-      echo "Deleting log forwarder ${FWD_ID}"
-      if ! rosa delete log-forwarder -c "${CLUSTER_NAME:-${CLUSTER_ID}}" "${FWD_ID}" --yes; then
-        echo "WARNING: failed to delete log forwarder ${FWD_ID}; remove it manually if it persists after cluster deletion"
+    CLUSTER_REF="${CLUSTER_NAME:-${CLUSTER_ID}}"
+    if [[ -n "${LOG_FORWARDER_ID}" ]]; then
+      echo "Deleting log forwarder ${LOG_FORWARDER_ID}"
+      if ! rosa delete log-forwarder -c "${CLUSTER_REF}" "${LOG_FORWARDER_ID}" --yes; then
+        echo "WARNING: failed to delete log forwarder ${LOG_FORWARDER_ID}; remove it manually if it persists after cluster deletion"
+        LOG_FORWARDING_CLEANUP_INCOMPLETE=true
       fi
-    done
+    else
+      # Env file predates per-forwarder IDs: fall back to listing, which cannot
+      # distinguish a replacement forwarder from the one setup created.
+      echo "WARNING: no setup-created forwarder ID recorded; deleting every listed forwarder"
+      if ! FWD_LIST=$(rosa list log-forwarders -c "${CLUSTER_REF}" -o json 2>&1); then
+        echo "WARNING: failed to list log forwarders: ${FWD_LIST}"
+        LOG_FORWARDING_CLEANUP_INCOMPLETE=true
+      else
+        for FWD_ID in $(jq -r '.[].id' 2>/dev/null <<<"${FWD_LIST}"); do
+          echo "Deleting log forwarder ${FWD_ID}"
+          if ! rosa delete log-forwarder -c "${CLUSTER_REF}" "${FWD_ID}" --yes; then
+            echo "WARNING: failed to delete log forwarder ${FWD_ID}; remove it manually if it persists after cluster deletion"
+            LOG_FORWARDING_CLEANUP_INCOMPLETE=true
+          fi
+        done
+      fi
+    fi
   else
     echo "Keeping pre-existing log forwarders (not created by the setup script); the cluster-scoped configuration is removed with the cluster"
   fi
@@ -83,11 +106,13 @@ if [[ "${LOG_FORWARDING_ENABLED}" == "true" ]]; then
       --policy-name Allow-CloudWatch-Writes 2>&1); then
       if ! grep -qE "NoSuchEntity" <<<"${OUT}"; then
         echo "WARNING: failed to detach policy from IAM role ${LOG_FORWARDER_ROLE_NAME}: ${OUT}"
+        LOG_FORWARDING_CLEANUP_INCOMPLETE=true
       fi
     fi
     if ! OUT=$(aws iam delete-role --role-name "${LOG_FORWARDER_ROLE_NAME}" 2>&1); then
       if ! grep -qE "NoSuchEntity" <<<"${OUT}"; then
         echo "WARNING: failed to delete IAM role ${LOG_FORWARDER_ROLE_NAME}: ${OUT}"
+        LOG_FORWARDING_CLEANUP_INCOMPLETE=true
       fi
     fi
   fi
@@ -97,6 +122,7 @@ if [[ "${LOG_FORWARDING_ENABLED}" == "true" ]]; then
       --log-group-name "${LOG_FORWARDER_LOG_GROUP}" 2>&1); then
       if ! grep -qE "ResourceNotFoundException" <<<"${OUT}"; then
         echo "WARNING: failed to delete log group ${LOG_FORWARDER_LOG_GROUP} in ${LOG_FORWARDER_REGION}: ${OUT}"
+        LOG_FORWARDING_CLEANUP_INCOMPLETE=true
       fi
     fi
   fi
@@ -375,8 +401,14 @@ if [[ "${SHARED_VPC_ENABLED}" == "true" ]]; then
   fi
 fi
 
-# Clean up env file
-rm -f "${ENV_FILE}"
+# Clean up env file — unless log forwarding cleanup did not complete: the
+# LOG_FORWARDER_* entries it holds (names, region, ownership, forwarder ID) are what
+# a retry needs.
+if [[ "${LOG_FORWARDING_CLEANUP_INCOMPLETE:-false}" == "true" ]]; then
+  echo "WARNING: keeping ${ENV_FILE} — log forwarding cleanup did not complete; its LOG_FORWARDER_* entries retain what needs a retry"
+else
+  rm -f "${ENV_FILE}"
+fi
 
 echo ""
 echo "=== Cleanup complete ==="

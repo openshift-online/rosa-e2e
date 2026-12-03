@@ -16,10 +16,12 @@
 # group by default (api, authentication, controller manager, scheduler, autoscaling —
 # override with LOG_FORWARDER_GROUPS).
 #
-# Re-running the script is safe: existing resources are reused, but an existing forwarder
-# targeting a DIFFERENT destination is an error (the marker specs would search a log group
-# nothing is written to). Resources created by this script are recorded in the cluster env
-# file so deprovisioning only deletes what setup created.
+# The existing forwarder configuration is validated BEFORE any resource is created, so a
+# mismatched destination or group selection aborts without leaving new resources behind.
+# Re-running the script is safe: existing resources are reused. Ownership of created
+# resources (and the created forwarder's ID) is persisted to the cluster env file as soon
+# as each resource is created, so deprovisioning deletes exactly what setup created even
+# when a later step aborts.
 #
 # Prerequisites:
 #   - rosa CLI installed, OCM logged in: ocm login --use-auth-code --url stage
@@ -37,24 +39,51 @@
 
 set -euo pipefail
 
-# Remove temporary policy/config files on any exit, including failures: the rm calls
-# after the aws commands never run when set -e aborts mid-script.
+# Remove temporary policy/config files on any exit, including failures. The helper sets
+# TEMP_PATH in the parent shell: command substitution would run it in a subshell and
+# lose the TEMP_FILES registration.
 TEMP_FILES=()
 cleanup_temp_files() {
   if ((${#TEMP_FILES[@]} > 0)); then rm -f -- "${TEMP_FILES[@]}"; fi
 }
 trap cleanup_temp_files EXIT
+TEMP_PATH=""
 new_temp_file() {
-  local path
-  path=$(mktemp)
-  TEMP_FILES+=("${path}")
-  echo "${path}"
+  TEMP_PATH=$(mktemp)
+  TEMP_FILES+=("${TEMP_PATH}")
 }
 
 ENV_FILE="${SHARED_DIR:-/tmp}/rosa-e2e-cluster.env"
 if [[ -f "${ENV_FILE}" ]]; then
   source "${ENV_FILE}"
 fi
+
+# ensure_env_file creates the cluster env file with the cluster basics when it does not
+# exist (e.g. CLUSTER_ID supplied directly): the specs and deprovisioning both read it.
+ensure_env_file() {
+  if [[ ! -f "${ENV_FILE}" ]]; then
+    mkdir -p "$(dirname "${ENV_FILE}")"
+    cat >"${ENV_FILE}" <<EOF
+export CLUSTER_ID=${CLUSTER_ID}
+export CLUSTER_NAME=${CLUSTER_NAME}
+export OCM_ENV=${OCM_ENV:-staging}
+export REGION=${REGION}
+EOF
+    echo "Created ${ENV_FILE}"
+  fi
+}
+
+# persist_env_var upserts a single export line in the env file immediately. Ownership
+# records are written this way the moment a resource is created, so a later abort
+# (failed policy attach, failed forwarder creation, mismatch error) cannot leak an
+# unrecorded resource.
+persist_env_var() {
+  local name="$1" value="$2"
+  ensure_env_file
+  grep -v "^export ${name}=" "${ENV_FILE}" >"${ENV_FILE}.tmp" || true
+  mv "${ENV_FILE}.tmp" "${ENV_FILE}"
+  echo "export ${name}=${value}" >>"${ENV_FILE}"
+}
 
 CLUSTER_ID="${CLUSTER_ID:-}"
 CLUSTER_NAME="${CLUSTER_NAME:-}"
@@ -80,6 +109,7 @@ LOG_FORWARDER_GROUPS="${LOG_FORWARDER_GROUPS:-api,authentication,controller mana
 LOG_GROUP_CREATED="${LOG_FORWARDER_LOG_GROUP_CREATED:-false}"
 ROLE_CREATED="${LOG_FORWARDER_ROLE_CREATED:-false}"
 FORWARDER_CREATED="${LOG_FORWARDER_CREATED:-false}"
+LOG_FORWARDER_ID="${LOG_FORWARDER_ID:-}"
 
 if [[ -z "${CLUSTER_ID}" && -z "${CLUSTER_NAME}" ]]; then
   echo "ERROR: Set CLUSTER_ID (or CLUSTER_NAME) or source the cluster env file (${ENV_FILE})."
@@ -99,6 +129,7 @@ fi
 AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 LOG_GROUP_ARN="arn:aws:logs:${REGION}:${AWS_ACCOUNT_ID}:log-group:${LOG_FORWARDER_LOG_GROUP}"
 ROLE_ARN="arn:aws:iam::${AWS_ACCOUNT_ID}:role/${LOG_FORWARDER_ROLE_NAME}"
+CLUSTER_REF="${CLUSTER_ID:-${CLUSTER_NAME}}"
 
 echo ""
 echo "=== Configuring control-plane log forwarding ==="
@@ -110,6 +141,45 @@ echo "Groups:           ${LOG_FORWARDER_GROUPS}"
 echo "Central role:     ${CENTRAL_LOG_DISTRIBUTION_ROLE_ARN}"
 echo ""
 
+# --- Validate the existing forwarder BEFORE creating any resource ---------------------
+# A forwarder targeting a different destination would leave the marker specs searching
+# a log group nothing is written to, and one selecting different groups would leave the
+# per-group specs validating nothing — refuse both before anything is created, so an
+# abort cannot leave new, unrecorded resources behind.
+normalize_groups() { jq -Rrn --arg groups "$1" \
+  '$groups | split(",") | map(gsub("^ +| +$";"") | ascii_downcase | gsub("[ _-]";"")) | sort | join(",")'; }
+
+EXISTING_FORWARDERS=$(rosa list log-forwarders -c "${CLUSTER_REF}" -o json 2>/dev/null || echo '[]')
+MATCHING_FORWARDERS=$(jq --arg group "${LOG_FORWARDER_LOG_GROUP}" \
+  '[.[] | select((.cloudwatch.log_group_name // "") == $group)] | length' <<<"${EXISTING_FORWARDERS}")
+if [[ "${MATCHING_FORWARDERS}" -gt 0 ]]; then
+  EXISTING_GROUPS=$(jq -r --arg group "${LOG_FORWARDER_LOG_GROUP}" \
+    '[.[] | select((.cloudwatch.log_group_name // "") == $group)][0].groups // [] |
+     map(.id | ascii_downcase | gsub("[ _-]";"")) | sort | join(",")' <<<"${EXISTING_FORWARDERS}")
+  REQUESTED_GROUPS=$(normalize_groups "${LOG_FORWARDER_GROUPS}")
+  if [[ "${EXISTING_GROUPS}" != "${REQUESTED_GROUPS}" ]]; then
+    echo "ERROR: the existing log forwarder targeting ${LOG_FORWARDER_LOG_GROUP} selects different groups"
+    echo "  existing: ${EXISTING_GROUPS}"
+    echo "  requested: ${REQUESTED_GROUPS}"
+    echo "Delete it (rosa delete log-forwarders -c ${CLUSTER_REF} <id>) or set LOG_FORWARDER_GROUPS to match."
+    exit 1
+  fi
+  echo "--- A log forwarder targeting ${LOG_FORWARDER_LOG_GROUP} already exists (reusing) ---"
+  if [[ "${FORWARDER_CREATED}" == "true" && -z "${LOG_FORWARDER_ID}" ]]; then
+    # Backfill the ID for forwarders created before per-ID recording existed, so
+    # deprovisioning deletes exactly this forwarder.
+    LOG_FORWARDER_ID=$(jq -r --arg group "${LOG_FORWARDER_LOG_GROUP}" \
+      '[.[] | select((.cloudwatch.log_group_name // "") == $group)][0].id // empty' <<<"${EXISTING_FORWARDERS}")
+    persist_env_var LOG_FORWARDER_ID "${LOG_FORWARDER_ID}"
+  fi
+elif [[ "$(jq 'length' <<<"${EXISTING_FORWARDERS}")" -gt 0 ]]; then
+  echo "ERROR: the cluster already has a log forwarder targeting a different destination:"
+  jq -r '.[] | "  \(.id) -> \(.cloudwatch.log_group_name // "<none>")"' <<<"${EXISTING_FORWARDERS}"
+  echo "Delete it (rosa delete log-forwarders -c ${CLUSTER_REF} <id>) or set"
+  echo "LOG_FORWARDER_LOG_GROUP to the existing destination."
+  exit 1
+fi
+
 # --- CloudWatch log group -------------------------------------------------------------
 if aws logs describe-log-groups --region "${REGION}" \
   --log-group-name-prefix "${LOG_FORWARDER_LOG_GROUP}" \
@@ -120,17 +190,16 @@ else
   echo "--- Creating log group ${LOG_FORWARDER_LOG_GROUP} ---"
   aws logs create-log-group --region "${REGION}" --log-group-name "${LOG_FORWARDER_LOG_GROUP}"
   LOG_GROUP_CREATED=true
+  persist_env_var LOG_FORWARDER_LOG_GROUP_CREATED true
 fi
 
 # --- CustomerLogDistribution IAM role ------------------------------------------------
 # Trust policy from the product documentation: the managed forwarder assumes this role
-# from the Red Hat central log distribution role.
-if aws iam get-role --role-name "${LOG_FORWARDER_ROLE_NAME}" &>/dev/null; then
-  echo "--- IAM role ${LOG_FORWARDER_ROLE_NAME} already exists (reusing) ---"
-else
-  echo "--- Creating IAM role ${LOG_FORWARDER_ROLE_NAME} ---"
-  TRUST_POLICY=$(new_temp_file)
-  cat >"${TRUST_POLICY}" <<EOF
+# from the Red Hat central log distribution role. A reused role is checked against the
+# requested principal and re-trusted when it differs (mirroring the write policy, which
+# is also re-applied unconditionally on reuse).
+render_trust_policy() {
+  cat <<EOF
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -144,14 +213,39 @@ else
   ]
 }
 EOF
+}
+
+if aws iam get-role --role-name "${LOG_FORWARDER_ROLE_NAME}" &>/dev/null; then
+  echo "--- IAM role ${LOG_FORWARDER_ROLE_NAME} already exists (reusing) ---"
+  TRUST_DOC=$(aws iam get-role --role-name "${LOG_FORWARDER_ROLE_NAME}" \
+    --query 'Role.AssumeRolePolicyDocument' --output json)
+  TRUSTED_PRINCIPALS=$(jq -r '[.Statement[].Principal.AWS | if type == "array" then .[] else . end] | join(",")' \
+    <<<"${TRUST_DOC}")
+  if [[ "${TRUSTED_PRINCIPALS}" != *"${CENTRAL_LOG_DISTRIBUTION_ROLE_ARN}"* ]]; then
+    echo "--- Re-trusting ${LOG_FORWARDER_ROLE_NAME} with ${CENTRAL_LOG_DISTRIBUTION_ROLE_ARN} ---"
+    echo "  previous principals: ${TRUSTED_PRINCIPALS:-<none>}"
+    new_temp_file
+    TRUST_POLICY="${TEMP_PATH}"
+    render_trust_policy >"${TRUST_POLICY}"
+    aws iam update-assume-role-policy \
+      --role-name "${LOG_FORWARDER_ROLE_NAME}" \
+      --policy-document "file://${TRUST_POLICY}"
+  fi
+else
+  echo "--- Creating IAM role ${LOG_FORWARDER_ROLE_NAME} ---"
+  new_temp_file
+  TRUST_POLICY="${TEMP_PATH}"
+  render_trust_policy >"${TRUST_POLICY}"
   aws iam create-role \
     --role-name "${LOG_FORWARDER_ROLE_NAME}" \
     --assume-role-policy-document "file://${TRUST_POLICY}"
   ROLE_CREATED=true
+  persist_env_var LOG_FORWARDER_ROLE_CREATED true
 fi
 
 echo "--- Attaching CloudWatch write policy to ${LOG_FORWARDER_ROLE_NAME} ---"
-CW_POLICY=$(new_temp_file)
+new_temp_file
+CW_POLICY="${TEMP_PATH}"
 cat >"${CW_POLICY}" <<EOF
 {
   "Version": "2012-10-17",
@@ -183,35 +277,8 @@ aws iam put-role-policy \
   --policy-document "file://${CW_POLICY}"
 
 # --- Log forwarder -------------------------------------------------------------------
-CLUSTER_REF="${CLUSTER_ID:-${CLUSTER_NAME}}"
-EXISTING_FORWARDERS=$(rosa list log-forwarders -c "${CLUSTER_REF}" -o json 2>/dev/null || echo '[]')
-MATCHING_FORWARDERS=$(jq --arg group "${LOG_FORWARDER_LOG_GROUP}" \
-  '[.[] | select((.cloudwatch.log_group_name // "") == $group)] | length' <<<"${EXISTING_FORWARDERS}")
 if [[ "${MATCHING_FORWARDERS}" -gt 0 ]]; then
-  # The forwarder must also select the requested groups: reusing one that
-  # forwards fewer would leave the per-group specs validating nothing.
-  normalize_groups() { jq -Rn --arg groups "$1" \
-    '$groups | split(",") | map(gsub("^ +| +$";"") | ascii_downcase | gsub("[ _-]";"")) | sort | join(",")'; }
-  EXISTING_GROUPS=$(jq -r --arg group "${LOG_FORWARDER_LOG_GROUP}" \
-    '[.[] | select((.cloudwatch.log_group_name // "") == $group)][0].groups // [] |
-     map(.id | ascii_downcase | gsub("[ _-]";"")) | sort | join(",")' <<<"${EXISTING_FORWARDERS}")
-  REQUESTED_GROUPS=$(normalize_groups "${LOG_FORWARDER_GROUPS}")
-  if [[ "${EXISTING_GROUPS}" != "${REQUESTED_GROUPS}" ]]; then
-    echo "ERROR: the existing log forwarder targeting ${LOG_FORWARDER_LOG_GROUP} selects different groups"
-    echo "  existing: ${EXISTING_GROUPS}"
-    echo "  requested: ${REQUESTED_GROUPS}"
-    echo "Delete it (rosa delete log-forwarders -c ${CLUSTER_REF} <id>) or set LOG_FORWARDER_GROUPS to match."
-    exit 1
-  fi
-  echo "--- A log forwarder targeting ${LOG_FORWARDER_LOG_GROUP} already exists (reusing) ---"
-elif [[ "$(jq 'length' <<<"${EXISTING_FORWARDERS}")" -gt 0 ]]; then
-  # Reusing a forwarder that targets a different destination would leave the marker specs
-  # searching a log group nothing is written to, so refuse instead.
-  echo "ERROR: the cluster already has a log forwarder targeting a different destination:"
-  jq -r '.[] | "  \(.id) -> \(.cloudwatch.log_group_name // "<none>")"' <<<"${EXISTING_FORWARDERS}"
-  echo "Delete it (rosa delete log-forwarders -c ${CLUSTER_REF} <id>) or set"
-  echo "LOG_FORWARDER_LOG_GROUP to the existing destination."
-  exit 1
+  : # validated and reused above
 else
   echo "--- Creating log forwarder (groups: ${LOG_FORWARDER_GROUPS}) ---"
   # Render the comma-separated group list as a YAML block sequence nested in
@@ -220,7 +287,8 @@ else
   # destination, not at the top level).
   GROUPS_YAML=$(jq -Rrn --arg groups "${LOG_FORWARDER_GROUPS}" \
     '($groups | split(",") | map(gsub("^ +| +$"; ""))) | map("    - \"" + . + "\"") | join("\n")')
-  FWD_CONFIG=$(new_temp_file)
+  new_temp_file
+  FWD_CONFIG="${TEMP_PATH}"
   cat >"${FWD_CONFIG}" <<EOF
 cloudwatch:
   cloudwatch_log_role_arn: "${ROLE_ARN}"
@@ -230,6 +298,13 @@ ${GROUPS_YAML}
 EOF
   rosa create log-forwarder -c "${CLUSTER_REF}" --log-fwd-config "${FWD_CONFIG}"
   FORWARDER_CREATED=true
+  # Persist the created forwarder's ID immediately: deprovisioning deletes
+  # exactly this ID, never a replacement created after setup.
+  LOG_FORWARDER_ID=$(rosa list log-forwarders -c "${CLUSTER_REF}" -o json \
+    | jq -r --arg group "${LOG_FORWARDER_LOG_GROUP}" \
+      '[.[] | select((.cloudwatch.log_group_name // "") == $group)][0].id // empty')
+  persist_env_var LOG_FORWARDER_CREATED true
+  persist_env_var LOG_FORWARDER_ID "${LOG_FORWARDER_ID}"
 fi
 
 echo ""
@@ -237,30 +312,18 @@ echo "--- Configured log forwarders ---"
 rosa list log-forwarders -c "${CLUSTER_REF}"
 
 # --- Record the env contract for the specs --------------------------------------------
-# Written even when the env file does not exist yet (e.g. CLUSTER_ID supplied directly):
-# the specs and deprovisioning both read it.
-if [[ ! -f "${ENV_FILE}" ]]; then
-  ENV_DIR=$(dirname "${ENV_FILE}")
-  mkdir -p "${ENV_DIR}"
-  cat >"${ENV_FILE}" <<EOF
-export CLUSTER_ID=${CLUSTER_ID}
-export CLUSTER_NAME=${CLUSTER_NAME}
-export OCM_ENV=${OCM_ENV:-staging}
-export REGION=${REGION}
-EOF
-  echo "Created ${ENV_FILE}"
+persist_env_var LOG_FORWARDING_ENABLED true
+persist_env_var FEATURE_LOG_FORWARDING true
+persist_env_var LOG_FORWARDER_LOG_GROUP "${LOG_FORWARDER_LOG_GROUP}"
+persist_env_var LOG_FORWARDER_ROLE_NAME "${LOG_FORWARDER_ROLE_NAME}"
+persist_env_var LOG_FORWARDER_REGION "${REGION}"
+persist_env_var LOG_FORWARDER_LOG_GROUP_CREATED "${LOG_GROUP_CREATED}"
+persist_env_var LOG_FORWARDER_ROLE_CREATED "${ROLE_CREATED}"
+persist_env_var LOG_FORWARDER_CREATED "${FORWARDER_CREATED}"
+if [[ -n "${LOG_FORWARDER_ID}" ]]; then
+  persist_env_var LOG_FORWARDER_ID "${LOG_FORWARDER_ID}"
 fi
-cat >>"${ENV_FILE}" <<EOF
-export LOG_FORWARDING_ENABLED=true
-export FEATURE_LOG_FORWARDING=true
-export LOG_FORWARDER_LOG_GROUP=${LOG_FORWARDER_LOG_GROUP}
-export LOG_FORWARDER_ROLE_NAME=${LOG_FORWARDER_ROLE_NAME}
-export LOG_FORWARDER_REGION=${REGION}
-export LOG_FORWARDER_CREATED=${FORWARDER_CREATED}
-export LOG_FORWARDER_LOG_GROUP_CREATED=${LOG_GROUP_CREATED}
-export LOG_FORWARDER_ROLE_CREATED=${ROLE_CREATED}
-EOF
-echo "Appended FEATURE_LOG_FORWARDING / LOG_FORWARDER_* to ${ENV_FILE}"
+echo "Recorded FEATURE_LOG_FORWARDING / LOG_FORWARDER_* in ${ENV_FILE}"
 
 echo ""
 echo "=== Done ==="
