@@ -230,8 +230,10 @@ setup script applies the managed policies from the documentation:
 
 # Step 2: Create the destination and enable the forwarder (creates the log
 # group and CustomerLogDistribution-* role, then runs rosa create log-forwarder
-# with groups: ["api"]; appends FEATURE_LOG_FORWARDING and LOG_FORWARDER_* to
-# the cluster env file)
+# with every supported control-plane log group by default — api, authentication,
+# controller manager, scheduler, autoscaling — so each forwarded type can be
+# validated; override with LOG_FORWARDER_GROUPS. Appends FEATURE_LOG_FORWARDING
+# and LOG_FORWARDER_* to the cluster env file)
 source /tmp/rosa-e2e-cluster.env
 ./scripts/create-log-forwarder.sh
 
@@ -496,7 +498,7 @@ make build
 |--------|---------|
 | `scripts/provision-e2e-cluster.sh` | Create VPC, account roles, OIDC config, and ROSA HCP cluster (`EXTERNAL_AUTH_ENABLED=true` for external auth) |
 | `scripts/create-external-auth-provider.sh` | Add an external auth provider to an external-auth-enabled cluster |
-| `scripts/create-log-forwarder.sh` | Configure control-plane (audit) log forwarding: CloudWatch log group + `CustomerLogDistribution-*` role + `rosa create log-forwarder` (`groups: ["api"]`) |
+| `scripts/create-log-forwarder.sh` | Configure control-plane log forwarding: CloudWatch log group + `CustomerLogDistribution-*` role + `rosa create log-forwarder` (all supported log groups by default) |
 | `scripts/deprovision-e2e-cluster.sh` | Delete cluster, operator roles, OIDC provider, and VPC (plus the OIDC config, KMS key, log forwarder and its destination when the setup scripts created them) |
 | `scripts/run-e2e.sh` | Run tests (works both locally and in Prow CI) |
 

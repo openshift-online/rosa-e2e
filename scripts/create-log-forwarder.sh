@@ -12,7 +12,9 @@
 #   - an IAM role named CustomerLogDistribution-* that trusts the Red Hat central log
 #     distribution role (staging by default; override for other environments), with the
 #     CloudWatch write policy from the product documentation attached
-# and then enables the forwarder on the cluster with `groups: ["api"]`.
+# and then enables the forwarder on the cluster with every supported control-plane log
+# group by default (api, authentication, controller manager, scheduler, autoscaling —
+# override with LOG_FORWARDER_GROUPS).
 #
 # Re-running the script is safe: existing resources are reused, but an existing forwarder
 # targeting a DIFFERENT destination is an error (the marker specs would search a log group
@@ -66,6 +68,11 @@ CENTRAL_LOG_DISTRIBUTION_ROLE_ARN="${CENTRAL_LOG_DISTRIBUTION_ROLE_ARN:-arn:aws:
 LOG_FORWARDER_LOG_GROUP="${LOG_FORWARDER_LOG_GROUP:-rosa-e2e-cplogs-${CLUSTER_NAME:-${CLUSTER_ID:-cluster}}}"
 LOG_FORWARDER_ROLE_NAME="${LOG_FORWARDER_ROLE_NAME:-CustomerLogDistribution-${CLUSTER_NAME:-${CLUSTER_ID:-cluster}}}"
 
+# Control-plane log groups to forward (comma-separated). Defaults to every
+# supported group from the product documentation so the specs can validate each
+# forwarded type, not just the audit-bearing "api" group.
+LOG_FORWARDER_GROUPS="${LOG_FORWARDER_GROUPS:-api,authentication,controller manager,scheduler,autoscaling}"
+
 # Ownership of the destination resources, recorded for deprovisioning: a resource this
 # run found already existing is reused but not recorded as created, so deprovisioning
 # leaves it (and its logs) alone. Ownership is seeded from the values a previous run of
@@ -99,6 +106,7 @@ echo "Cluster:          ${CLUSTER_NAME:-${CLUSTER_ID}}"
 echo "Region:           ${REGION}"
 echo "Log group:        ${LOG_FORWARDER_LOG_GROUP}"
 echo "IAM role:         ${LOG_FORWARDER_ROLE_NAME}"
+echo "Groups:           ${LOG_FORWARDER_GROUPS}"
 echo "Central role:     ${CENTRAL_LOG_DISTRIBUTION_ROLE_ARN}"
 echo ""
 
@@ -180,6 +188,21 @@ EXISTING_FORWARDERS=$(rosa list log-forwarders -c "${CLUSTER_REF}" -o json 2>/de
 MATCHING_FORWARDERS=$(jq --arg group "${LOG_FORWARDER_LOG_GROUP}" \
   '[.[] | select((.cloudwatch.log_group_name // "") == $group)] | length' <<<"${EXISTING_FORWARDERS}")
 if [[ "${MATCHING_FORWARDERS}" -gt 0 ]]; then
+  # The forwarder must also select the requested groups: reusing one that
+  # forwards fewer would leave the per-group specs validating nothing.
+  normalize_groups() { jq -Rn --arg groups "$1" \
+    '$groups | split(",") | map(gsub("^ +| +$";"") | ascii_downcase | gsub("[ _-]";"")) | sort | join(",")'; }
+  EXISTING_GROUPS=$(jq -r --arg group "${LOG_FORWARDER_LOG_GROUP}" \
+    '[.[] | select((.cloudwatch.log_group_name // "") == $group)][0].groups // [] |
+     map(.id | ascii_downcase | gsub("[ _-]";"")) | sort | join(",")' <<<"${EXISTING_FORWARDERS}")
+  REQUESTED_GROUPS=$(normalize_groups "${LOG_FORWARDER_GROUPS}")
+  if [[ "${EXISTING_GROUPS}" != "${REQUESTED_GROUPS}" ]]; then
+    echo "ERROR: the existing log forwarder targeting ${LOG_FORWARDER_LOG_GROUP} selects different groups"
+    echo "  existing: ${EXISTING_GROUPS}"
+    echo "  requested: ${REQUESTED_GROUPS}"
+    echo "Delete it (rosa delete log-forwarders -c ${CLUSTER_REF} <id>) or set LOG_FORWARDER_GROUPS to match."
+    exit 1
+  fi
   echo "--- A log forwarder targeting ${LOG_FORWARDER_LOG_GROUP} already exists (reusing) ---"
 elif [[ "$(jq 'length' <<<"${EXISTING_FORWARDERS}")" -gt 0 ]]; then
   # Reusing a forwarder that targets a different destination would leave the marker specs
@@ -190,13 +213,16 @@ elif [[ "$(jq 'length' <<<"${EXISTING_FORWARDERS}")" -gt 0 ]]; then
   echo "LOG_FORWARDER_LOG_GROUP to the existing destination."
   exit 1
 else
-  echo "--- Creating log forwarder (groups: [\"api\"]) ---"
+  echo "--- Creating log forwarder (groups: ${LOG_FORWARDER_GROUPS}) ---"
+  # Render the comma-separated group list as a YAML flow sequence.
+  GROUPS_YAML=$(jq -Rn --arg groups "${LOG_FORWARDER_GROUPS}" \
+    '($groups | split(",") | map(gsub("^ +| +$"; ""))) as $gs | "[" + (($gs | map("\"" + . + "\"")) | join(", ")) + "]"')
   FWD_CONFIG=$(new_temp_file)
   cat >"${FWD_CONFIG}" <<EOF
 cloudwatch:
   cloudwatch_log_role_arn: "${ROLE_ARN}"
   cloudwatch_log_group_name: "${LOG_FORWARDER_LOG_GROUP}"
-  groups: ["api"]
+  groups: ${GROUPS_YAML}
 EOF
   rosa create log-forwarder -c "${CLUSTER_REF}" --log-fwd-config "${FWD_CONFIG}"
   FORWARDER_CREATED=true

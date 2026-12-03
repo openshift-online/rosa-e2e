@@ -206,4 +206,98 @@ func TestVerifyLogForwarderHealthy(t *testing.T) {
 	}
 }
 
+func TestVerifyResolvedApplications(t *testing.T) {
+	// The applications the staging service resolved for a forwarder configured
+	// with every supported group, observed via the OCM API.
+	allGroups := []string{"api", "authentication", "controller manager", "scheduler", "autoscaling"}
+	fullyResolved := []string{
+		"audit-webhook", "kube-apiserver", "oauth-openshift", "openshift-apiserver",
+		"openshift-oauth-apiserver", "packageserver", "validation-webhook",
+		"ignition-server", "konnectivity-agent",
+		"kube-controller-manager", "cluster-version-operator", "dns-operator",
+		"kube-scheduler",
+		"karpenter", "karpenter-operator",
+	}
+
+	resolvedForwarder := func(t *testing.T, groups []string, resolved []string, state string) *cmv1.LogForwarder {
+		t.Helper()
+		builder := cmv1.NewLogForwarder().
+			Cloudwatch(cmv1.NewLogForwarderCloudWatchConfig().LogGroupName("g")).
+			Status(cmv1.NewLogForwarderStatus().State(state).Message("m").ResolvedApplications(resolved...))
+		// The builder's Groups() takes builders and replaces the whole list, so
+		// all groups are passed in a single call.
+		groupBuilders := make([]*cmv1.LogForwarderGroupBuilder, 0, len(groups))
+		for _, group := range groups {
+			groupBuilders = append(groupBuilders, cmv1.NewLogForwarderGroup().ID(group))
+		}
+		builder = builder.Groups(groupBuilders...)
+		fw, err := builder.Build()
+		if err != nil {
+			t.Fatalf("building forwarder: %v", err)
+		}
+		return fw
+	}
+
+	t.Run("every group resolved", func(t *testing.T) {
+		fw := resolvedForwarder(t, allGroups, fullyResolved, "ready")
+		if err := VerifyResolvedApplications(fw); err != nil {
+			t.Fatalf("expected all-groups forwarder to pass, got: %v", err)
+		}
+	})
+
+	t.Run("hyphenated group names match the mapping", func(t *testing.T) {
+		fw := resolvedForwarder(t, []string{"api", "controller-manager", "scheduler"}, fullyResolved, "ready")
+		if err := VerifyResolvedApplications(fw); err != nil {
+			t.Fatalf("expected normalized group IDs to match, got: %v", err)
+		}
+	})
+
+	t.Run("api group missing an application", func(t *testing.T) {
+		partial := []string{"kube-apiserver", "kube-scheduler"}
+		fw := resolvedForwarder(t, allGroups, partial, "ready")
+		if err := VerifyResolvedApplications(fw); err == nil {
+			t.Fatal("expected a missing api application to fail")
+		}
+	})
+
+	t.Run("a group with no resolved application", func(t *testing.T) {
+		// scheduler resolved nothing
+		noScheduler := make([]string, 0, len(fullyResolved))
+		for _, app := range fullyResolved {
+			if app != "kube-scheduler" {
+				noScheduler = append(noScheduler, app)
+			}
+		}
+		fw := resolvedForwarder(t, allGroups, noScheduler, "ready")
+		if err := VerifyResolvedApplications(fw); err == nil {
+			t.Fatal("expected an unresolved group to fail")
+		}
+	})
+
+	t.Run("no status", func(t *testing.T) {
+		fw, err := cmv1.NewLogForwarder().
+			Cloudwatch(cmv1.NewLogForwarderCloudWatchConfig().LogGroupName("g")).Build()
+		if err != nil {
+			t.Fatalf("building forwarder: %v", err)
+		}
+		if err := VerifyResolvedApplications(fw); err == nil {
+			t.Fatal("expected missing status to fail")
+		}
+	})
+
+	t.Run("application-selected forwarder", func(t *testing.T) {
+		fw := resolvedForwarder(t, nil, fullyResolved, "ready")
+		if err := VerifyResolvedApplications(fw); err != nil {
+			t.Fatalf("expected application-selected forwarder with all audit apps to pass, got: %v", err)
+		}
+	})
+
+	t.Run("unknown group is skipped, not failed", func(t *testing.T) {
+		fw := resolvedForwarder(t, []string{"api", "brand-new-group"}, fullyResolved, "ready")
+		if err := VerifyResolvedApplications(fw); err != nil {
+			t.Fatalf("expected unknown group to be skipped, got: %v", err)
+		}
+	})
+}
+
 func strPtr(s string) *string { return &s }
