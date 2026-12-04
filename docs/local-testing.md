@@ -183,6 +183,86 @@ described below). Cleanup via `./scripts/deprovision-e2e-cluster.sh` deletes the
 VPC endpoints and their security group before the VPC teardown — the endpoints
 otherwise block subnet deletion.
 
+## Configure Control-Plane Log Forwarding
+
+Unlike the features above, control-plane (audit) log forwarding is a **day-2**
+setting — it is enabled after the cluster exists, so any provisioned cluster
+works. Per [Forwarding control plane logs](https://docs.redhat.com/en/documentation/red_hat_openshift_service_on_aws/4/html/logging/rosa-forwarding-control-plane-logs),
+it is a Red Hat-managed forwarder **outside the cluster** (`rosa create
+log-forwarder` through OCM), shipping to a customer-owned CloudWatch log group;
+audit records are carried by the **`api` log group**. It is not
+ClusterLogForwarder on the guest, which only covers workload logs.
+
+The destination lives in the AWS account of your exported credentials, so the
+setup script applies the managed policies from the documentation:
+
+- an IAM role named `CustomerLogDistribution-*` (the prefix is required by OCM)
+  whose trust policy allows the Red Hat **central log distribution role** to
+  assume it — for staging that is
+  `arn:aws:iam::319165777666:role/ROSA-CentralLogDistributionRole-64e32671`
+  (Red Hat staging account `319165777666` / `319165777666-hcp-log`; production
+  uses account `859037107838`)
+- the CloudWatch write policy attached to that role, scoped to the log group:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CreatePutLogs",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": "arn:aws:logs:<region>:<account>:log-group:<group>:*"
+    },
+    {
+      "Sid": "DescribeLogs",
+      "Effect": "Allow",
+      "Action": ["logs:DescribeLogGroups", "logs:DescribeLogStreams"],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+```bash
+# Step 1: AWS credentials for the account that owns the destination
+# (see "Adding AWS Access" below — the dev account from provisioning works)
+
+# Step 2: Create the destination and enable the forwarder (creates the log
+# group and CustomerLogDistribution-* role, then runs rosa create log-forwarder
+# with every supported control-plane log group by default — api, authentication,
+# controller manager, scheduler, autoscaling — so each forwarded type can be
+# validated; override with LOG_FORWARDER_GROUPS. Appends FEATURE_LOG_FORWARDING
+# and LOG_FORWARDER_* to the cluster env file)
+source /tmp/rosa-e2e-cluster.env
+./scripts/create-log-forwarder.sh
+
+# Step 3: Run the log forwarding specs (customer plane: forwarder config via
+# OCM + marker audit events delivered to CloudWatch; management plane:
+# service-side forwarder status. The SRE Splunk spec skips without
+# SPLUNK_URL/SPLUNK_TOKEN/SPLUNK_INDEX.)
+source /tmp/rosa-e2e-cluster.env
+OCM_TOKEN=$(ocm token) AWS_REGION=${REGION} LABEL_FILTER="Feature:LogForwarding" make test
+```
+
+`AWS_REGION` must match the region the log group was created in (the delivery
+spec queries CloudWatch through it). The specs generate their marker by
+creating/deleting a uniquely named namespace and asserting its audit records
+arrive in the log group — delivery, not just configuration acceptance. The
+destination is derived from the forwarder's own configuration via the OCM API
+(`LOG_FORWARDER_LOG_GROUP` from the cluster env file overrides it and pins the
+expected destination). The `api` group payload shape is asserted strictly by
+default (confirmed on staging); opt out with
+`LOG_FORWARDER_STRICT_AUDIT_SHAPE=false`.
+
+To point at a different central role (e.g. production) or custom destination
+names, override `CENTRAL_LOG_DISTRIBUTION_ROLE_ARN`,
+`LOG_FORWARDER_LOG_GROUP` or `LOG_FORWARDER_ROLE_NAME`.
+
+Cleanup via `./scripts/deprovision-e2e-cluster.sh` deletes the forwarder (while
+the cluster still exists — it is cluster-scoped OCM config), the IAM role and
+the log group. `rosa delete log-forwarder` alone does not delete stored logs.
+
 ## Quick Start: Test Against Any Existing Cluster
 
 The simplest path. The framework auto-detects whether the cluster is HCP or Classic.
@@ -404,6 +484,7 @@ make build
 | NodePool Upgrade | CLUSTER_ID, UPGRADE_TARGET_VERSION | Version not set |
 | HCP Lifecycle (Full) | Full AWS infra + OIDC config | CLUSTER_ID (uses existing) |
 | External Auth Provider | CLUSTER_ID with external auth enabled | External auth not enabled |
+| Control-Plane Log Forwarding | FEATURE_LOG_FORWARDING, LOG_FORWARDER_LOG_GROUP + AWS creds (delivery), SPLUNK_* (SRE spec) | No log forwarder / no destination creds |
 
 ### Classic-only tests
 
@@ -419,7 +500,8 @@ make build
 |--------|---------|
 | `scripts/provision-e2e-cluster.sh` | Create VPC, account roles, OIDC config, and ROSA HCP cluster (`EXTERNAL_AUTH_ENABLED=true` for external auth) |
 | `scripts/create-external-auth-provider.sh` | Add an external auth provider to an external-auth-enabled cluster |
-| `scripts/deprovision-e2e-cluster.sh` | Delete cluster, operator roles, OIDC provider, and VPC (plus the OIDC config and KMS key when the provision script created them) |
+| `scripts/create-log-forwarder.sh` | Configure control-plane log forwarding: CloudWatch log group + `CustomerLogDistribution-*` role + `rosa create log-forwarder` (all supported log groups by default) |
+| `scripts/deprovision-e2e-cluster.sh` | Delete cluster, operator roles, OIDC provider, and VPC (plus the OIDC config, KMS key, log forwarder and its destination when the setup scripts created them) |
 | `scripts/run-e2e.sh` | Run tests (works both locally and in Prow CI) |
 
 ## Known Issues

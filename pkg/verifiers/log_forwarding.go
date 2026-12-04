@@ -1,0 +1,475 @@
+package verifiers
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
+	cwtypes "github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs/types"
+	sdk "github.com/openshift-online/ocm-sdk-go"
+	cmv1 "github.com/openshift-online/ocm-sdk-go/clustersmgmt/v1"
+)
+
+// Log-forwarding row of the ROSAENG-308 provision x validate matrix (ROSAENG-76366).
+// HCP control-plane (audit) log forwarding is a Red Hat-managed forwarder outside
+// the cluster, configured through OCM with `rosa create log-forwarder` and shipping
+// to a customer-owned CloudWatch log group or S3 bucket. Audit records are carried
+// by the "api" log group (kube-apiserver, openshift-apiserver,
+// openshift-oauth-apiserver, oauth-openshift, audit-webhook, validation-webhook,
+// packageserver). This is NOT ClusterLogForwarder on the guest cluster, which only
+// covers workload logs.
+
+// AuditBearingApplications are the applications of the "api" log group whose logs
+// carry Kubernetes audit records.
+var AuditBearingApplications = []string{
+	"kube-apiserver",
+	"openshift-apiserver",
+	"openshift-oauth-apiserver",
+	"oauth-openshift",
+	"audit-webhook",
+	"validation-webhook",
+	"packageserver",
+}
+
+// ListLogForwarders lists the control-plane log forwarders of a cluster via the
+// OCM API (the service-side view behind `rosa list log-forwarder`).
+func ListLogForwarders(ctx context.Context, conn *sdk.Connection, clusterID string) ([]*cmv1.LogForwarder, error) {
+	resp, err := conn.ClustersMgmt().V1().Clusters().Cluster(clusterID).
+		ControlPlane().LogForwarders().List().SendContext(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing control-plane log forwarders for cluster %s: %w", clusterID, err)
+	}
+	list := resp.Items()
+	if list == nil {
+		return nil, nil
+	}
+	return list.Slice(), nil
+}
+
+// FindCloudWatchLogForwarder returns the forwarder with a CloudWatch destination
+// that selects the audit-bearing "api" log group. When expectedLogGroup is not
+// empty, the configured log group must match it. Multiple forwarders are
+// supported, so every CloudWatch candidate is examined before rejecting the
+// configuration: a non-audit forwarder ahead of a valid one must not fail the
+// search.
+func FindCloudWatchLogForwarder(forwarders []*cmv1.LogForwarder, expectedLogGroup string) (*cmv1.LogForwarder, error) {
+	var cloudWatchForwarders []*cmv1.LogForwarder
+	for _, fw := range forwarders {
+		if fw.Cloudwatch() != nil && !fw.Cloudwatch().Empty() {
+			cloudWatchForwarders = append(cloudWatchForwarders, fw)
+		}
+	}
+	if len(cloudWatchForwarders) == 0 {
+		return nil, fmt.Errorf("no control-plane log forwarder with a CloudWatch destination found " +
+			"(run rosa create log-forwarder with a cloudwatch config selecting the \"api\" group)")
+	}
+
+	for _, fw := range cloudWatchForwarders {
+		if !forwardsAuditLogs(fw) {
+			continue
+		}
+		if expectedLogGroup != "" && fw.Cloudwatch().LogGroupName() != expectedLogGroup {
+			continue
+		}
+		return fw, nil
+	}
+
+	// No candidate matched: describe every CloudWatch forwarder so the failure
+	// names the actual selections and destinations.
+	var found []string
+	for _, fw := range cloudWatchForwarders {
+		found = append(found, fmt.Sprintf("%s (groups: %v, applications: %v, log group: %q)",
+			fw.ID(), ForwarderGroupIDs(fw), fw.Applications(), fw.Cloudwatch().LogGroupName()))
+	}
+	if expectedLogGroup != "" {
+		return nil, fmt.Errorf("no CloudWatch log forwarder selects the audit-bearing \"api\" log group "+
+			"and targets log group %q; found: %s", expectedLogGroup, strings.Join(found, "; "))
+	}
+	return nil, fmt.Errorf("no CloudWatch log forwarder selects the audit-bearing \"api\" log group or "+
+		"any audit-bearing application; found: %s", strings.Join(found, "; "))
+}
+
+// forwardsAuditLogs reports whether the forwarder selects the "api" log group or
+// any of the audit-bearing applications directly.
+func forwardsAuditLogs(fw *cmv1.LogForwarder) bool {
+	for _, group := range fw.Groups() {
+		if group != nil && group.ID() == "api" {
+			return true
+		}
+	}
+	for _, app := range fw.Applications() {
+		if slices.Contains(AuditBearingApplications, app) {
+			return true
+		}
+	}
+	return false
+}
+
+// ForwarderGroupIDs returns the IDs of the log groups a forwarder selects, for
+// reporting.
+func ForwarderGroupIDs(fw *cmv1.LogForwarder) []string {
+	ids := make([]string, 0, len(fw.Groups()))
+	for _, g := range fw.Groups() {
+		if g != nil {
+			ids = append(ids, g.ID())
+		}
+	}
+	return ids
+}
+
+// LogGroupApplications maps each supported control-plane log group to the
+// applications the product documentation lists for it. Selecting a group
+// collects all of its applications, and the forwarder status reports the
+// applications the service actually resolved — the per-group validation signal.
+// Keys are normalized group IDs (see normalizeGroupID): the API reports "api"
+// but other group names contain spaces ("controller manager").
+var LogGroupApplications = map[string][]string{
+	"api": {
+		"audit-webhook", "kube-apiserver", "oauth-openshift", "openshift-apiserver",
+		"openshift-oauth-apiserver", "packageserver", "validation-webhook",
+	},
+	"authentication": {
+		"ignition-server", "konnectivity-agent",
+	},
+	"controllermanager": {
+		"aws-ebs-csi-driver-controller", "capi-provider-controller-manager", "catalog-operator",
+		"cloud-controller-manager", "cloud-credential-operator", "cloud-network-config-controller",
+		"cluster-network-operator", "cluster-node-tuning-operator", "cluster-policy-controller",
+		"cluster-version-operator", "control-plane-operator", "control-plane-pki-operator",
+		"csi-snapshot-controller-operator", "csi-snapshot-controller", "dns-operator",
+		"hosted-cluster-config-operator", "ingress-operator", "kube-controller-manager",
+		"machine-approver", "multus-admission-controller", "network-node-identity",
+		"olm-operator", "openshift-controller-manager", "openshift-route-controller-manager",
+		"ovnkube-control-plane",
+	},
+	"scheduler": {
+		"kube-scheduler",
+	},
+	"autoscaling": {
+		"karpenter", "karpenter-operator",
+	},
+}
+
+// normalizeGroupID folds a log group name to a stable key so that "controller
+// manager", "controller-manager" and "controller_manager" all match.
+func normalizeGroupID(id string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(id) {
+		switch r {
+		case ' ', '-', '_':
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// VerifyResolvedApplications validates, from the forwarder status the OCM API
+// reports (state, message, resolved_applications), that the service resolved
+// applications for every configured log group. The audit-bearing "api" group
+// must resolve all of its applications; every other configured group must
+// resolve at least one of its documented applications (versions add and remove
+// individual applications, so only presence per group is asserted there).
+func VerifyResolvedApplications(fw *cmv1.LogForwarder) error {
+	status := fw.Status()
+	if status == nil || status.Empty() {
+		return fmt.Errorf("log forwarder %s has no status reported yet", fw.ID())
+	}
+	resolved := status.ResolvedApplications()
+	if len(resolved) == 0 {
+		return fmt.Errorf("log forwarder %s resolved no applications (state %q, message %q)",
+			fw.ID(), status.State(), status.Message())
+	}
+
+	groups := fw.Groups()
+	if len(groups) == 0 {
+		// Application-selected forwarder: the audit-bearing applications must
+		// all be resolved (the caller already requires an audit-bearing
+		// selection).
+		return requireAllResolved(fw.ID(), "audit-bearing applications", AuditBearingApplications, resolved)
+	}
+
+	for _, group := range groups {
+		if group == nil {
+			continue
+		}
+		applications, known := LogGroupApplications[normalizeGroupID(group.ID())]
+		if !known {
+			// Unknown group (newer than this mapping): require any resolved
+			// application rather than failing on the mapping's age.
+			continue
+		}
+		if normalizeGroupID(group.ID()) == "api" {
+			if err := requireAllResolved(fw.ID(), "\"api\" log group", applications, resolved); err != nil {
+				return err
+			}
+			continue
+		}
+		if !anyResolved(applications, resolved) {
+			return fmt.Errorf("log forwarder %s resolved no application of the %q log group "+
+				"(expected one of %v; resolved: %v)", fw.ID(), group.ID(), applications, resolved)
+		}
+	}
+	return nil
+}
+
+// requireAllResolved asserts every expected application appears in resolved.
+func requireAllResolved(forwarderID, what string, expected, resolved []string) error {
+	for _, app := range expected {
+		if !slices.Contains(resolved, app) {
+			return fmt.Errorf("log forwarder %s did not resolve %s: %q missing "+
+				"(resolved: %v)", forwarderID, what, app, resolved)
+		}
+	}
+	return nil
+}
+
+// anyResolved reports whether any expected application appears in resolved.
+func anyResolved(expected, resolved []string) bool {
+	for _, app := range expected {
+		if slices.Contains(resolved, app) {
+			return true
+		}
+	}
+	return false
+}
+
+// failedLogForwarderStates are substrings of forwarder status states that indicate
+// the service-side pipeline is not delivering. Exact state values are not part of
+// a public contract, so matching is by these conservative failure markers.
+var failedLogForwarderStates = []string{"error", "invalid", "failed", "degraded"}
+
+// VerifyLogForwarderHealthy checks the service-side status of a forwarder. A
+// forwarder without a status yet (recently created) passes: delivery itself is
+// asserted by the destination-side specs.
+func VerifyLogForwarderHealthy(fw *cmv1.LogForwarder) error {
+	status := fw.Status()
+	if status == nil || status.Empty() {
+		return nil
+	}
+	state := strings.ToLower(status.State())
+	for _, failed := range failedLogForwarderStates {
+		if strings.Contains(state, failed) {
+			return fmt.Errorf("log forwarder %s is not healthy: state %q, message %q",
+				fw.ID(), status.State(), status.Message())
+		}
+	}
+	return nil
+}
+
+// WaitForAuditMarkerInCloudWatch polls CloudWatch Logs until an event containing
+// the marker arrives in the log group, and returns every matching event. notBefore
+// scopes the query window (a couple of minutes of slack is added by the caller).
+func WaitForAuditMarkerInCloudWatch(ctx context.Context, client *cloudwatchlogs.Client,
+	logGroup, marker string, notBefore time.Time, timeout time.Duration,
+) ([]cwtypes.FilteredLogEvent, error) {
+	start := time.Now()
+	deadline := start.Add(timeout)
+	pattern := "\"" + marker + "\""
+	startTime := notBefore.Add(-2 * time.Minute).UnixMilli()
+
+	var lastErr error
+	for {
+		events, err := filterLogEvents(ctx, client, logGroup, pattern, startTime)
+		if err != nil {
+			lastErr = err
+		} else if len(events) > 0 {
+			return events, nil
+		}
+
+		if time.Now().After(deadline) {
+			if lastErr != nil {
+				return nil, fmt.Errorf("audit marker %q not found in CloudWatch log group %s within %s "+
+					"(last query error: %v)", marker, logGroup, timeout, lastErr)
+			}
+			return nil, fmt.Errorf("audit marker %q not found in CloudWatch log group %s within %s: "+
+				"control-plane log forwarding is not delivering", marker, logGroup, timeout)
+		}
+
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(30 * time.Second):
+		}
+	}
+}
+
+// filterLogEvents runs one FilterLogEvents query across all streams of a log
+// group, following pagination, and returns the events matching the pattern.
+func filterLogEvents(ctx context.Context, client *cloudwatchlogs.Client,
+	logGroup, pattern string, startTimeMilli int64,
+) ([]cwtypes.FilteredLogEvent, error) {
+	var events []cwtypes.FilteredLogEvent
+	var nextToken *string
+
+	const maxPages = 10
+	for range maxPages {
+		input := &cloudwatchlogs.FilterLogEventsInput{
+			LogGroupName:  &logGroup,
+			FilterPattern: &pattern,
+			StartTime:     &startTimeMilli,
+			NextToken:     nextToken,
+		}
+		resp, err := client.FilterLogEvents(ctx, input)
+		if err != nil {
+			return nil, fmt.Errorf("filtering CloudWatch log events in %s: %w", logGroup, err)
+		}
+		events = append(events, resp.Events...)
+		if resp.NextToken == nil {
+			break
+		}
+		nextToken = resp.NextToken
+	}
+	return events, nil
+}
+
+// AuditEventForMarker parses CloudWatch events and returns the first Kubernetes
+// audit record that references the marker namespace. Events may carry the audit
+// record directly or wrapped as {"application": ..., "message": "<audit json>"};
+// both shapes are unwrapped. A record matches when the marker is its object
+// (objectRef.name, e.g. the namespace create/delete) OR its namespace
+// (objectRef.namespace, e.g. controllers creating objects inside the marker
+// namespace — observed to arrive before the namespace's own create record). A
+// non-empty error means the marker events that arrived are not parseable audit
+// records — i.e. forwarding delivers, but not audit content.
+func AuditEventForMarker(events []cwtypes.FilteredLogEvent, marker string) (map[string]any, error) {
+	var rawCandidates []string
+	for _, event := range events {
+		if event.Message == nil {
+			continue
+		}
+		if doc, ok := parseAuditDocument(*event.Message); ok {
+			if objectRefName(doc) == marker || objectRefNamespace(doc) == marker {
+				return doc, nil
+			}
+		}
+		rawCandidates = append(rawCandidates, *event.Message)
+	}
+	if len(rawCandidates) == 0 {
+		return nil, fmt.Errorf("no CloudWatch event contains marker %q", marker)
+	}
+	sample := rawCandidates[0]
+	if len(sample) > 300 {
+		sample = sample[:300] + "..."
+	}
+	return nil, fmt.Errorf("marker %q found in %d CloudWatch event(s) but none parse as a Kubernetes audit "+
+		"record referencing that namespace; first event: %s", marker, len(rawCandidates), sample)
+}
+
+// parseAuditDocument parses a message as an audit record, unwrapping the
+// {"application": ..., "message": ...} envelope the forwarder may add.
+func parseAuditDocument(message string) (map[string]any, bool) {
+	doc, ok := parseJSONObject(message)
+	if !ok {
+		return nil, false
+	}
+	// Unwrap one envelope level: {"application": "kube-apiserver", "message": "{...}"}
+	if _, hasVerb := doc["verb"]; !hasVerb {
+		if inner, isString := doc["message"].(string); isString {
+			if nested, nestedOK := parseJSONObject(inner); nestedOK {
+				if _, nestedHasVerb := nested["verb"]; nestedHasVerb {
+					return nested, true
+				}
+			}
+		}
+	}
+	if _, hasVerb := doc["verb"]; !hasVerb {
+		return nil, false
+	}
+	if _, hasObjectRef := doc["objectRef"]; !hasObjectRef {
+		return nil, false
+	}
+	return doc, true
+}
+
+// parseJSONObject parses a JSON object without demanding any particular schema.
+func parseJSONObject(s string) (map[string]any, bool) {
+	s = strings.TrimSpace(s)
+	if !strings.HasPrefix(s, "{") {
+		return nil, false
+	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(s), &doc); err != nil {
+		return nil, false
+	}
+	return doc, true
+}
+
+// objectRefName reads doc["objectRef"]["name"] from a parsed audit record.
+func objectRefName(doc map[string]any) string {
+	objectRef, ok := doc["objectRef"].(map[string]any)
+	if !ok {
+		return ""
+	}
+	name, _ := objectRef["name"].(string)
+	return name
+}
+
+// objectRefNamespace reads doc["objectRef"]["namespace"] from a parsed audit record.
+func objectRefNamespace(doc map[string]any) string {
+	objectRef, ok := doc["objectRef"].(map[string]any)
+	if !ok {
+		return ""
+	}
+	namespace, _ := objectRef["namespace"].(string)
+	return namespace
+}
+
+// SearchSplunkForMarker runs a one-shot Splunk search for the marker over the
+// given index and returns the number of matching events. earliest bounds the
+// search window from below. The token is never included in errors or results.
+func SearchSplunkForMarker(ctx context.Context, endpoint, token, index, marker string, earliest time.Time) (int, error) {
+	search := fmt.Sprintf("search index=%s \"%s\"", index, marker)
+	form := url.Values{}
+	form.Set("search", search)
+	form.Set("exec_mode", "oneshot")
+	form.Set("output_mode", "json")
+	form.Set("earliest_time", earliest.Add(-2*time.Minute).UTC().Format(time.RFC3339))
+	form.Set("latest_time", time.Now().Add(5*time.Minute).UTC().Format(time.RFC3339))
+	form.Set("count", "100")
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		strings.TrimSuffix(endpoint, "/")+"/services/search/jobs", strings.NewReader(form.Encode()))
+	if err != nil {
+		return 0, fmt.Errorf("building Splunk search request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	client := &http.Client{Timeout: 2 * time.Minute}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("running Splunk search: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+	if err != nil {
+		return 0, fmt.Errorf("reading Splunk search response (status %d): %w", resp.StatusCode, err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("Splunk search failed with status %d", resp.StatusCode)
+	}
+
+	// output_mode=json returns either a bare JSON array of results or
+	// {"results": [...]}; both decoders are accepted. The marker is unique, so
+	// only the count matters.
+	var results []map[string]any
+	if err := json.Unmarshal(body, &results); err != nil {
+		var wrapper struct {
+			Results []map[string]any `json:"results"`
+		}
+		if err2 := json.Unmarshal(body, &wrapper); err2 != nil || wrapper.Results == nil {
+			return 0, fmt.Errorf("parsing Splunk search response: unexpected format")
+		}
+		results = wrapper.Results
+	}
+	return len(results), nil
+}
