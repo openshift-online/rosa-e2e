@@ -249,9 +249,11 @@ OCM_TOKEN=$(ocm token) AWS_REGION=${REGION} LABEL_FILTER="Feature:LogForwarding"
 spec queries CloudWatch through it). The specs generate their marker by
 creating/deleting a uniquely named namespace and asserting its audit records
 arrive in the log group — delivery, not just configuration acceptance. The
-exact payload shape of the `api` group is validated leniently by default; set
-`LOG_FORWARDER_STRICT_AUDIT_SHAPE=true` to make the shape assertion hard once
-confirmed.
+destination is derived from the forwarder's own configuration via the OCM API
+(`LOG_FORWARDER_LOG_GROUP` from the cluster env file overrides it and pins the
+expected destination). The `api` group payload shape is asserted strictly by
+default (confirmed on staging); opt out with
+`LOG_FORWARDER_STRICT_AUDIT_SHAPE=false`.
 
 To point at a different central role (e.g. production) or custom destination
 names, override `CENTRAL_LOG_DISTRIBUTION_ROLE_ARN`,

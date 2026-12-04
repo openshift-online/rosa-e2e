@@ -129,9 +129,19 @@ var _ = Describe("Log Forwarding: Control Plane Logs",
 		})
 
 		It("should deliver audit events to the CloudWatch destination", func(ctx context.Context) {
+			// The destination is derived from the forwarder's own configuration
+			// via the OCM API; LOG_FORWARDER_LOG_GROUP overrides it (the
+			// local-testing flow records it in the cluster env file) and also
+			// pins the expected destination.
 			logGroup := os.Getenv("LOG_FORWARDER_LOG_GROUP")
 			if logGroup == "" {
-				Skip("LOG_FORWARDER_LOG_GROUP not set (CloudWatch destination unknown)")
+				By("Deriving the CloudWatch destination from the forwarder configuration")
+				forwarders, err := verifiers.ListLogForwarders(ctx, conn, cfg.ClusterID)
+				Expect(err).NotTo(HaveOccurred(), "listing log forwarders")
+				fw, err := verifiers.FindCloudWatchLogForwarder(forwarders, "")
+				Expect(err).NotTo(HaveOccurred(), "finding CloudWatch log forwarder")
+				logGroup = fw.Cloudwatch().LogGroupName()
+				Expect(logGroup).NotTo(BeEmpty(), "forwarder has no CloudWatch log group configured")
 			}
 
 			tc := framework.NewTestContext(cfg, conn)
@@ -154,11 +164,10 @@ var _ = Describe("Log Forwarding: Control Plane Logs",
 			audit, err := verifiers.AuditEventForMarker(events, namespace)
 			if err != nil {
 				// Delivery is proven; only the record shape is not what we expect.
-				// The exact payload of the "api" log group is not part of a public
-				// contract, so shape validation is strict only when asked for —
-				// set LOG_FORWARDER_STRICT_AUDIT_SHAPE=true once the observed
-				// shape is confirmed and asserted.
-				if os.Getenv("LOG_FORWARDER_STRICT_AUDIT_SHAPE") == "true" {
+				// The api log group payload is confirmed on staging (raw
+				// audit.k8s.io/v1 JSON), so the shape assertion is strict by
+				// default; opt out with LOG_FORWARDER_STRICT_AUDIT_SHAPE=false.
+				if os.Getenv("LOG_FORWARDER_STRICT_AUDIT_SHAPE") != "false" {
 					Fail(err.Error())
 				}
 				GinkgoWriter.Printf("WARNING: %v\n", err)
