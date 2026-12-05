@@ -89,7 +89,7 @@ categories:
     scope: platform
     name: ROSA E2E STG
     gating: true
-    prow_filter: "https://prow.ci.openshift.org/?repo=openshift-online%2Frosa-e2e&type=periodic&job=*rosa-e2e-main-periodics-*"
+    prow_filter: "https://prow.ci.openshift.org/?repo=openshift-online%2Frosa-e2e&type=periodic&job=*rosa-e2e-main-*staging*"
     team: rosa_trust_release_assurance
     slack_channel: wg-rosa-cicd
     slack_alias: rosa-release-assurance-team
