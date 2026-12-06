@@ -230,10 +230,11 @@ setup script applies the managed policies from the documentation:
 
 # Step 2: Create the destination and enable the forwarder (creates the log
 # group and CustomerLogDistribution-* role, then runs rosa create log-forwarder
-# with every supported control-plane log group by default — api, authentication,
-# controller manager, scheduler, autoscaling — so each forwarded type can be
-# validated; override with LOG_FORWARDER_GROUPS. Appends FEATURE_LOG_FORWARDING
-# and LOG_FORWARDER_* to the cluster env file)
+# with the control-plane log groups whose applications run on rosa-CLI
+# provisioned clusters by default — api, authentication, controller manager,
+# scheduler — so each forwarded type can be validated; override with
+# LOG_FORWARDER_GROUPS. Appends FEATURE_LOG_FORWARDING and LOG_FORWARDER_* to
+# the cluster env file)
 source /tmp/rosa-e2e-cluster.env
 ./scripts/create-log-forwarder.sh
 

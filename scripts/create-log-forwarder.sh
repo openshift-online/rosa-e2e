@@ -12,9 +12,9 @@
 #   - an IAM role named CustomerLogDistribution-* that trusts the Red Hat central log
 #     distribution role (staging by default; override for other environments), with the
 #     CloudWatch write policy from the product documentation attached
-# and then enables the forwarder on the cluster with every supported control-plane log
-# group by default (api, authentication, controller manager, scheduler, autoscaling —
-# override with LOG_FORWARDER_GROUPS).
+# and then enables the forwarder on the cluster with the control-plane log groups whose
+# applications run on rosa-CLI-provisioned clusters by default (api, authentication,
+# controller manager, scheduler — override with LOG_FORWARDER_GROUPS).
 #
 # The existing forwarder configuration is validated BEFORE any resource is created, so a
 # mismatched destination or group selection aborts without leaving new resources behind.
@@ -98,9 +98,13 @@ LOG_FORWARDER_LOG_GROUP="${LOG_FORWARDER_LOG_GROUP:-rosa-e2e-cplogs-${CLUSTER_NA
 LOG_FORWARDER_ROLE_NAME="${LOG_FORWARDER_ROLE_NAME:-CustomerLogDistribution-${CLUSTER_NAME:-${CLUSTER_ID:-cluster}}}"
 
 # Control-plane log groups to forward (comma-separated). Defaults to every
-# supported group from the product documentation so the specs can validate each
-# forwarded type, not just the audit-bearing "api" group.
-LOG_FORWARDER_GROUPS="${LOG_FORWARDER_GROUPS:-api,authentication,controller manager,scheduler,autoscaling}"
+# group whose applications run on rosa-CLI-provisioned HCP clusters, so the
+# specs can validate each forwarded type, not just the audit-bearing "api"
+# group. The "autoscaling" group (karpenter, karpenter-operator) is excluded:
+# its workloads only run on karpenter-provisioned control planes, and the rosa
+# CLI has no option to provision those — add it back via this variable once
+# such clusters exist.
+LOG_FORWARDER_GROUPS="${LOG_FORWARDER_GROUPS:-api,authentication,controller manager,scheduler}"
 
 # Ownership of the destination resources, recorded for deprovisioning: a resource this
 # run found already existing is reused but not recorded as created, so deprovisioning

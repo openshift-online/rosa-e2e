@@ -96,11 +96,13 @@ func createMarkerNamespace(ctx context.Context, tc *framework.TestContext) (stri
 }
 
 // ── Customer plane: forwarder config and CloudWatch delivery ───────────────
-// The setup script forwards ALL supported control-plane log groups by default
-// (api, authentication, controller manager, scheduler, autoscaling — see
-// scripts/create-log-forwarder.sh); log forwarding is not only the audit path.
-// The specs below validate the configuration and prove delivery end-to-end
-// twice over: per log group (every forwarded type must have a delivering
+// The setup script forwards every control-plane log group whose applications
+// run on rosa-CLI-provisioned clusters by default (api, authentication,
+// controller manager, scheduler — see scripts/create-log-forwarder.sh; the
+// karpenter-only "autoscaling" group is excluded because the rosa CLI cannot
+// provision karpenter clusters). Log forwarding is not only the audit path:
+// the specs below validate the configuration and prove delivery end-to-end
+// twice over — per log group (every forwarded type must have a delivering
 // stream in the destination) and through the audit-bearing "api" group, whose
 // records carry a unique marker asserted down to the audit-record shape.
 // Per-group resolution is validated on the management plane from the forwarder
