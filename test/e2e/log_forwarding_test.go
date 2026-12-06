@@ -300,3 +300,51 @@ func truncateForLog(s string, max int) string {
 	}
 	return s[:max] + "..."
 }
+
+// ── Customer plane (negative): delivery stops when forwarding is disabled ──
+// Deleting the forwarder IS the disable (there is no disable flag): this spec
+// deletes the cluster's CloudWatch log forwarder and then verifies that
+// nothing is delivered anymore — a marker namespace created AFTER the
+// deletion must never arrive at the destination, and no event timestamped
+// after the deletion may arrive either. Selected via
+// Feature:LogForwarding && Positivity:Negative. Declared last so a full
+// Feature:LogForwarding run exercises the positive specs (including the
+// management-plane forwarder status) before the forwarder is removed.
+
+var _ = Describe("Log Forwarding: Stopped",
+	labels.Medium, labels.Negative, labels.HCP, labels.LogForwarding, labels.CustomerFeatures, labels.DataPlane, func() {
+		BeforeEach(func() {
+			skipUnlessLogForwarding()
+		})
+
+		It("should stop delivering logs once the log forwarder is deleted", func(ctx context.Context) {
+			// The destination cannot be derived from the forwarder after this
+			// spec deletes it: the contract or the local-testing env file must
+			// carry it.
+			logGroup := os.Getenv("LOG_FORWARDER_LOG_GROUP")
+			if logGroup == "" {
+				Skip("LOG_FORWARDER_LOG_GROUP not set — the destination cannot be derived once the forwarder is deleted")
+			}
+
+			By("Deleting the control-plane log forwarder (deletion is the disable)")
+			deleted, err := verifiers.DeleteCloudWatchLogForwarders(ctx, conn, cfg.ClusterID)
+			Expect(err).NotTo(HaveOccurred(), "deleting the log forwarder")
+			if deleted == 0 {
+				Skip("no control-plane log forwarder configured — nothing to disable")
+			}
+			deletedAt := time.Now()
+
+			tc := framework.NewTestContext(cfg, conn)
+			namespace, _ := createMarkerNamespace(ctx, tc)
+
+			By("Initializing AWS clients")
+			Expect(tc.InitAWSClients(ctx)).To(Succeed())
+
+			window := envDuration("LOG_FORWARDING_STOP_TIMEOUT", 5*time.Minute)
+			By(fmt.Sprintf("Verifying nothing is delivered to %s for %s (marker %s, deleted at %s)",
+				logGroup, window, namespace, deletedAt.Format(time.RFC3339)))
+			Expect(verifiers.WaitForNoDelivery(ctx, tc.CloudWatchLogsClient(), logGroup,
+				namespace, deletedAt, window)).To(Succeed(), "delivery must stop once the forwarder is deleted")
+			By("No marker or post-deletion events arrived — forwarding stopped")
+		})
+	})

@@ -263,6 +263,26 @@ To point at a different central role (e.g. production) or custom destination
 names, override `CENTRAL_LOG_DISTRIBUTION_ROLE_ARN`,
 `LOG_FORWARDER_LOG_GROUP` or `LOG_FORWARDER_ROLE_NAME`.
 
+### Verify delivery stops when the forwarder is deleted
+
+The negative spec deletes the forwarder itself (deletion is the disable —
+there is no disable flag) and then verifies that a marker namespace created
+after the deletion never arrives at the destination, and that no
+post-deletion events arrive either (5-minute verification window,
+`LOG_FORWARDING_STOP_TIMEOUT` to override):
+
+```bash
+source /tmp/rosa-e2e-cluster.env
+OCM_TOKEN=$(ocm token) AWS_REGION=${REGION} \
+  LABEL_FILTER="Feature:LogForwarding && Positivity:Negative" make test
+```
+
+It needs `LOG_FORWARDER_LOG_GROUP` (the cluster env file carries it) because
+the destination cannot be derived from the forwarder once it is deleted, and
+it skips when no forwarder is configured. A full `Feature:LogForwarding` run
+also works: the spec is declared last, so the positive specs (including the
+management-plane forwarder status) run before the forwarder is removed.
+
 Cleanup via `./scripts/deprovision-e2e-cluster.sh` deletes the forwarder (while
 the cluster still exists — it is cluster-scoped OCM config), the IAM role and
 the log group. `rosa delete log-forwarder` alone does not delete stored logs.

@@ -621,6 +621,91 @@ func objectRefNamespace(doc map[string]any) string {
 	return namespace
 }
 
+// DeleteCloudWatchLogForwarders deletes every control-plane log forwarder
+// with a CloudWatch destination on the cluster (deleting the forwarder IS the
+// disable: there is no disable flag, and deletion stops forwarding while the
+// destination is kept). Returns the number of forwarders deleted.
+func DeleteCloudWatchLogForwarders(ctx context.Context, conn *sdk.Connection, clusterID string) (int, error) {
+	forwarders, err := ListLogForwarders(ctx, conn, clusterID)
+	if err != nil {
+		return 0, err
+	}
+	deleted := 0
+	for _, fw := range forwarders {
+		if fw.Cloudwatch() == nil || fw.Cloudwatch().Empty() {
+			continue
+		}
+		resp, err := conn.ClustersMgmt().V1().Clusters().Cluster(clusterID).
+			ControlPlane().LogForwarders().LogForwarder(fw.ID()).Delete().SendContext(ctx)
+		if err != nil {
+			return deleted, fmt.Errorf("deleting log forwarder %s: %w", fw.ID(), err)
+		}
+		if resp.Status() >= 300 {
+			return deleted, fmt.Errorf("deleting log forwarder %s: unexpected status %d", fw.ID(), resp.Status())
+		}
+		deleted++
+	}
+	return deleted, nil
+}
+
+// WaitForNoDelivery polls the CloudWatch destination for the duration of
+// window and fails fast as soon as evidence of continued delivery appears:
+// the marker's audit records (the marker is generated after the forwarder was
+// deleted, so they can only exist if something is still forwarding) or any
+// event timestamped after notBefore (plus a skew grace — events created
+// before the deletion carry earlier timestamps even if ingested late, so this
+// does not false-positive on in-flight records). Returns nil only when the
+// whole window passes with no such evidence.
+func WaitForNoDelivery(ctx context.Context, client *cloudwatchlogs.Client,
+	logGroup, marker string, notBefore time.Time, window time.Duration,
+) error {
+	const skewGrace = 2 * time.Minute
+	deadline := time.Now().Add(window)
+	queryFrom := notBefore.Add(-skewGrace).UnixMilli()
+
+	var lastNewest time.Time
+	for {
+		events, err := filterLogEvents(ctx, client, logGroup, "\""+marker+"\"", queryFrom)
+		if err != nil {
+			return fmt.Errorf("checking for the marker in CloudWatch log group %s: %w", logGroup, err)
+		}
+		if len(events) > 0 {
+			return fmt.Errorf("marker %q arrived in CloudWatch log group %s although the log forwarder "+
+				"was deleted: delivery did not stop", marker, logGroup)
+		}
+
+		// Any event timestamped after the deletion (plus skew grace) means the
+		// pipeline is still delivering, marker or not.
+		all, err := filterLogEvents(ctx, client, logGroup, "", queryFrom)
+		if err != nil {
+			return fmt.Errorf("checking for post-deletion events in CloudWatch log group %s: %w", logGroup, err)
+		}
+		for _, event := range all {
+			if event.Timestamp == nil {
+				continue
+			}
+			ts := time.UnixMilli(*event.Timestamp)
+			if ts.After(lastNewest) {
+				lastNewest = ts
+			}
+			if ts.After(notBefore.Add(skewGrace)) {
+				return fmt.Errorf("event timestamped %s arrived in CloudWatch log group %s after the log "+
+					"forwarder was deleted (%s): delivery did not stop", ts.Format(time.RFC3339), logGroup,
+					notBefore.Format(time.RFC3339))
+			}
+		}
+
+		if time.Now().After(deadline) {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(30 * time.Second):
+		}
+	}
+}
+
 // SearchSplunkForMarker runs a one-shot Splunk search for the marker over the
 // given index and returns the number of matching events. earliest bounds the
 // search window from below. The token is never included in errors or results.
