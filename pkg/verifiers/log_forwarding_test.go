@@ -345,21 +345,45 @@ func TestEvaluateGroupDelivery(t *testing.T) {
 		}
 	})
 
-	t.Run("a group with no delivering application fails", func(t *testing.T) {
+	t.Run("a group whose only stream is stale fails", func(t *testing.T) {
 		fw := forwarderWithGroups(t, allGroups...)
-		noAutoscaling := make(map[string]time.Time, len(healthy))
+		staleKarpenter := make(map[string]time.Time, len(healthy))
+		for name, last := range healthy {
+			if strings.HasPrefix(name, "karpenter") {
+				// Producer present but not delivering: must fail, even though
+				// the group is producer-optional.
+				staleKarpenter[name] = now.Add(-2 * time.Hour)
+				continue
+			}
+			staleKarpenter[name] = last
+		}
+		ok, report := EvaluateGroupDelivery(inventoryWith(staleKarpenter), fw, now.Add(-time.Hour))
+		if ok {
+			t.Fatal("expected the autoscaling group to fail when its karpenter stream is stale")
+		}
+		if !strings.Contains(report, "autoscaling") || !strings.Contains(report, "NOT delivering") {
+			t.Errorf("report should name the failing group, got:\n%s", report)
+		}
+	})
+
+	t.Run("producer-optional group with no streams is not asserted", func(t *testing.T) {
+		// Verified live: karpenter does not run on rosa-CLI-provisioned HCP
+		// clusters (CAPI MachinePool path), so the autoscaling group has no
+		// producer there — absence is not a delivery failure.
+		fw := forwarderWithGroups(t, allGroups...)
+		capiOnly := make(map[string]time.Time, len(healthy))
 		for name, last := range healthy {
 			if strings.HasPrefix(name, "karpenter") {
 				continue
 			}
-			noAutoscaling[name] = last
+			capiOnly[name] = last
 		}
-		ok, report := EvaluateGroupDelivery(inventoryWith(noAutoscaling), fw, now.Add(-time.Hour))
-		if ok {
-			t.Fatal("expected the autoscaling group to fail when karpenter delivers nothing")
+		ok, report := EvaluateGroupDelivery(inventoryWith(capiOnly), fw, now.Add(-time.Hour))
+		if !ok {
+			t.Fatalf("expected the autoscaling group to be skipped with no karpenter streams, got report:\n%s", report)
 		}
-		if !strings.Contains(report, "autoscaling") || !strings.Contains(report, "NOT delivering") {
-			t.Errorf("report should name the failing group, got:\n%s", report)
+		if !strings.Contains(report, "not asserted") {
+			t.Errorf("report should say the group is not asserted, got:\n%s", report)
 		}
 	})
 

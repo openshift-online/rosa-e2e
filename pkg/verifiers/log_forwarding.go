@@ -250,6 +250,19 @@ func EvaluateGroupDelivery(inv *StreamInventory, fw *cmv1.LogForwarder, notBefor
 	return ok, report.String()
 }
 
+// ProducerOptionalGroups lists log groups whose applications do not run on
+// every cluster, so the group cannot be expected to deliver there. Currently
+// "autoscaling": its karpenter applications only run on karpenter-provisioned
+// control planes, while rosa-CLI-provisioned HCP clusters use the CAPI
+// MachinePool path (verified: no karpenter pods on staging MCs, and no
+// karpenter streams in a live destination despite both applications being
+// resolved). When NONE of such a group's applications has a stream at all the
+// group is reported as not asserted — absence of a producer is not a delivery
+// failure; a present-but-stale stream still fails.
+var ProducerOptionalGroups = map[string]bool{
+	"autoscaling": true,
+}
+
 // evaluateGroupDelivery evaluates one log group. When applications is nil the
 // group's documented applications are used; an unknown group (newer than the
 // mapping) passes when any stream is delivering.
@@ -265,12 +278,15 @@ func evaluateGroupDelivery(inv *StreamInventory, groupID string, applications []
 	}
 
 	groupFresh := false
+	anyStream := false
 	var lines []string
 	for _, app := range applications {
 		fresh := inv.appFresh(app, notBefore)
+		hasStream := len(inv.appStreams(app)) > 0
 		groupFresh = groupFresh || fresh
+		anyStream = anyStream || hasStream
 		state := "no stream"
-		if len(inv.appStreams(app)) > 0 {
+		if hasStream {
 			if fresh {
 				state = "fresh"
 			} else {
@@ -278,6 +294,12 @@ func evaluateGroupDelivery(inv *StreamInventory, groupID string, applications []
 			}
 		}
 		lines = append(lines, fmt.Sprintf("  %s: %s", app, state))
+	}
+
+	if !groupFresh && !anyStream && ProducerOptionalGroups[normalizeGroupID(groupID)] {
+		return true, fmt.Sprintf("group %q: not asserted — none of its applications has a stream, and its "+
+			"workloads do not run on every cluster (karpenter provisioning only)\n%s\n", groupID,
+			strings.Join(lines, "\n"))
 	}
 	return groupFresh, fmt.Sprintf("group %q: %s\n%s\n", groupID,
 		map[bool]string{true: "delivering", false: "NOT delivering"}[groupFresh],
