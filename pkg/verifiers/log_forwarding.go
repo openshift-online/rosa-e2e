@@ -171,6 +171,183 @@ func normalizeGroupID(id string) string {
 	return b.String()
 }
 
+// AppStreamPrefixes maps application names to the CloudWatch log-stream name
+// prefixes they deliver under. Streams in the destination are named after the
+// producing pod (<deployment>-<replicaset-hash>-<pod-hash>, observed live);
+// for most applications the deployment name equals the application name, but
+// a few differ.
+var AppStreamPrefixes = map[string][]string{
+	"capi-provider-controller-manager": {"capi-provider-"},
+	"cloud-controller-manager":         {"aws-cloud-controller-manager-", "cloud-controller-manager-"},
+}
+
+// appStreamPrefixes returns the stream-name prefixes an application delivers
+// under (its own name by default).
+func appStreamPrefixes(app string) []string {
+	if prefixes, ok := AppStreamPrefixes[app]; ok {
+		return prefixes
+	}
+	return []string{app + "-"}
+}
+
+// StreamInventory is the delivery evidence from the CloudWatch destination:
+// every log stream in the log group and the time of its last event.
+type StreamInventory struct {
+	LastEvent map[string]time.Time
+}
+
+// appStreams returns the streams an application delivers under.
+func (inv *StreamInventory) appStreams(app string) []string {
+	var streams []string
+	for _, prefix := range appStreamPrefixes(app) {
+		for name, last := range inv.LastEvent {
+			if strings.HasPrefix(name, prefix) {
+				streams = append(streams, fmt.Sprintf("%s (last event %s)", name, last.UTC().Format(time.RFC3339)))
+			}
+		}
+	}
+	return streams
+}
+
+// appFresh reports whether the application delivered an event at or after
+// notBefore.
+func (inv *StreamInventory) appFresh(app string, notBefore time.Time) bool {
+	for _, prefix := range appStreamPrefixes(app) {
+		for name, last := range inv.LastEvent {
+			if strings.HasPrefix(name, prefix) && !last.Before(notBefore) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// EvaluateGroupDelivery checks, from a stream inventory, that every log group
+// configured on the forwarder has at least one application delivering events
+// at or after notBefore — the per-group delivery contract (log forwarding is
+// not only the audit-bearing "api" group: every forwarded type must actually
+// arrive). It returns whether the contract holds and a human-readable
+// per-group report for diagnostics.
+func EvaluateGroupDelivery(inv *StreamInventory, fw *cmv1.LogForwarder, notBefore time.Time) (bool, string) {
+	if len(fw.Groups()) == 0 {
+		// Application-selected forwarder: evaluate the audit-bearing
+		// applications as one group.
+		return evaluateGroupDelivery(inv, "audit-bearing applications", AuditBearingApplications, notBefore)
+	}
+
+	var report strings.Builder
+	ok := true
+	for _, group := range fw.Groups() {
+		if group == nil || group.ID() == "" {
+			continue
+		}
+		groupOK, groupReport := evaluateGroupDelivery(inv, group.ID(), nil, notBefore)
+		report.WriteString(groupReport)
+		if !groupOK {
+			ok = false
+		}
+	}
+	return ok, report.String()
+}
+
+// evaluateGroupDelivery evaluates one log group. When applications is nil the
+// group's documented applications are used; an unknown group (newer than the
+// mapping) passes when any stream is delivering.
+func evaluateGroupDelivery(inv *StreamInventory, groupID string, applications []string, notBefore time.Time) (bool, string) {
+	known := true
+	if applications == nil {
+		applications, known = LogGroupApplications[normalizeGroupID(groupID)]
+	}
+	if !known {
+		delivering := len(inv.LastEvent) > 0
+		return delivering, fmt.Sprintf("group %q: not in the application mapping; any fresh stream required (%s)\n",
+			groupID, map[bool]string{true: "delivering", false: "NOT delivering"}[delivering])
+	}
+
+	groupFresh := false
+	var lines []string
+	for _, app := range applications {
+		fresh := inv.appFresh(app, notBefore)
+		groupFresh = groupFresh || fresh
+		state := "no stream"
+		if len(inv.appStreams(app)) > 0 {
+			if fresh {
+				state = "fresh"
+			} else {
+				state = "stale"
+			}
+		}
+		lines = append(lines, fmt.Sprintf("  %s: %s", app, state))
+	}
+	return groupFresh, fmt.Sprintf("group %q: %s\n%s\n", groupID,
+		map[bool]string{true: "delivering", false: "NOT delivering"}[groupFresh],
+		strings.Join(lines, "\n"))
+}
+
+// VerifyGroupDelivery polls the CloudWatch destination until every log group
+// configured on the forwarder is delivering events (a log stream named after
+// one of the group's applications, with a last event at or after notBefore),
+// or the timeout expires. The per-group report is returned in the error on
+// failure so the failure names exactly which applications delivered.
+func VerifyGroupDelivery(ctx context.Context, client *cloudwatchlogs.Client,
+	fw *cmv1.LogForwarder, logGroup string, notBefore time.Time, timeout time.Duration,
+) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		inv, err := describeStreamInventory(ctx, client, logGroup)
+		if err != nil {
+			return fmt.Errorf("describing CloudWatch log streams in %s: %w", logGroup, err)
+		}
+		if ok, report := EvaluateGroupDelivery(inv, fw, notBefore); ok {
+			return nil
+		} else if time.Now().After(deadline) {
+			return fmt.Errorf("not every forwarded log group is delivering to CloudWatch log group %s within %s:\n%s",
+				logGroup, timeout, report)
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(30 * time.Second):
+		}
+	}
+}
+
+// describeStreamInventory lists every log stream in a CloudWatch log group
+// with its last event time, following pagination.
+func describeStreamInventory(ctx context.Context, client *cloudwatchlogs.Client,
+	logGroup string,
+) (*StreamInventory, error) {
+	inv := &StreamInventory{LastEvent: map[string]time.Time{}}
+	var nextToken *string
+
+	const maxPages = 20
+	for range maxPages {
+		resp, err := client.DescribeLogStreams(ctx, &cloudwatchlogs.DescribeLogStreamsInput{
+			LogGroupName: &logGroup,
+			NextToken:    nextToken,
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, stream := range resp.LogStreams {
+			if stream.LogStreamName == nil {
+				continue
+			}
+			last := time.Time{}
+			if stream.LastEventTimestamp != nil {
+				last = time.UnixMilli(*stream.LastEventTimestamp)
+			}
+			inv.LastEvent[*stream.LogStreamName] = last
+		}
+		if resp.NextToken == nil {
+			break
+		}
+		nextToken = resp.NextToken
+	}
+	return inv, nil
+}
+
 // VerifyResolvedApplications validates, from the forwarder status the OCM API
 // reports (state, message, resolved_applications), that the service resolved
 // applications for every configured log group. The audit-bearing "api" group

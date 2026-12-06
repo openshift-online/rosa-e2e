@@ -11,6 +11,7 @@ import (
 	"time"
 
 	cwtypes "github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs/types"
+	cmv1 "github.com/openshift-online/ocm-sdk-go/clustersmgmt/v1"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -97,10 +98,31 @@ func createMarkerNamespace(ctx context.Context, tc *framework.TestContext) (stri
 // ── Customer plane: forwarder config and CloudWatch delivery ───────────────
 // The setup script forwards ALL supported control-plane log groups by default
 // (api, authentication, controller manager, scheduler, autoscaling — see
-// scripts/create-log-forwarder.sh); the specs below validate the configuration
-// and prove delivery end-to-end through the audit-bearing "api" group, whose
-// records carry a unique marker. Per-group resolution of every forwarded log
-// group is validated on the management plane from the forwarder status.
+// scripts/create-log-forwarder.sh); log forwarding is not only the audit path.
+// The specs below validate the configuration and prove delivery end-to-end
+// twice over: per log group (every forwarded type must have a delivering
+// stream in the destination) and through the audit-bearing "api" group, whose
+// records carry a unique marker asserted down to the audit-record shape.
+// Per-group resolution is validated on the management plane from the forwarder
+// status.
+
+// resolveCloudWatchForwarder returns the cluster's CloudWatch log forwarder
+// and the log group it targets. LOG_FORWARDER_LOG_GROUP (the local-testing
+// flow records it in the cluster env file) overrides the derived destination
+// and also pins the expected one.
+func resolveCloudWatchForwarder(ctx context.Context) (*cmv1.LogForwarder, string) {
+	GinkgoHelper()
+	expectedLogGroup := os.Getenv("LOG_FORWARDER_LOG_GROUP")
+	By("Listing control-plane log forwarders via OCM")
+	forwarders, err := verifiers.ListLogForwarders(ctx, conn, cfg.ClusterID)
+	Expect(err).NotTo(HaveOccurred(), "listing log forwarders")
+	Expect(forwarders).NotTo(BeEmpty(), "no control-plane log forwarder configured for the cluster")
+	fw, err := verifiers.FindCloudWatchLogForwarder(forwarders, expectedLogGroup)
+	Expect(err).NotTo(HaveOccurred(), "validating CloudWatch log forwarder")
+	logGroup := fw.Cloudwatch().LogGroupName()
+	Expect(logGroup).NotTo(BeEmpty(), "forwarder has no CloudWatch log group configured")
+	return fw, logGroup
+}
 
 var _ = Describe("Log Forwarding: Control Plane Logs",
 	labels.Medium, labels.Positive, labels.HCP, labels.LogForwarding, labels.CustomerFeatures, labels.DataPlane, func() {
@@ -109,14 +131,7 @@ var _ = Describe("Log Forwarding: Control Plane Logs",
 		})
 
 		It("should expose the control-plane log forwarder via OCM", func(ctx context.Context) {
-			By("Listing control-plane log forwarders via OCM")
-			forwarders, err := verifiers.ListLogForwarders(ctx, conn, cfg.ClusterID)
-			Expect(err).NotTo(HaveOccurred(), "listing log forwarders")
-			Expect(forwarders).NotTo(BeEmpty(), "no control-plane log forwarder configured for the cluster")
-
-			expectedLogGroup := os.Getenv("LOG_FORWARDER_LOG_GROUP")
-			fw, err := verifiers.FindCloudWatchLogForwarder(forwarders, expectedLogGroup)
-			Expect(err).NotTo(HaveOccurred(), "validating CloudWatch log forwarder")
+			fw, _ := resolveCloudWatchForwarder(ctx)
 
 			By("Reporting the forwarder configuration")
 			GinkgoWriter.Printf("log forwarder %s: groups=%v applications=%v cloudwatch log group=%s role=%s\n",
@@ -128,21 +143,30 @@ var _ = Describe("Log Forwarding: Control Plane Logs",
 			}
 		})
 
+		It("should deliver logs from every forwarded log group to the CloudWatch destination", func(ctx context.Context) {
+			fw, logGroup := resolveCloudWatchForwarder(ctx)
+
+			tc := framework.NewTestContext(cfg, conn)
+			By("Initializing AWS clients")
+			Expect(tc.InitAWSClients(ctx)).To(Succeed())
+
+			// Streams in the destination are named after the producing pod
+			// (<app>-<replicaset-hash>-<pod-hash>); a group is delivering when
+			// one of its applications has a stream with a recent event. The
+			// freshness window covers the cluster's installation (control-plane
+			// applications log during rollout), so a quiet but healthy
+			// application still counts.
+			window := envDuration("LOG_FORWARDER_GROUP_DELIVERY_WINDOW", time.Hour)
+			notBefore := time.Now().Add(-window)
+
+			timeout := envDuration("LOG_FORWARDER_DELIVERY_TIMEOUT", defaultAuditDeliveryTimeout)
+			By("Waiting for every forwarded log group to deliver to " + logGroup)
+			Expect(verifiers.VerifyGroupDelivery(ctx, tc.CloudWatchLogsClient(), fw, logGroup,
+				notBefore, timeout)).To(Succeed(), "every forwarded log group must deliver")
+		})
+
 		It("should deliver audit events to the CloudWatch destination", func(ctx context.Context) {
-			// The destination is derived from the forwarder's own configuration
-			// via the OCM API; LOG_FORWARDER_LOG_GROUP overrides it (the
-			// local-testing flow records it in the cluster env file) and also
-			// pins the expected destination.
-			logGroup := os.Getenv("LOG_FORWARDER_LOG_GROUP")
-			if logGroup == "" {
-				By("Deriving the CloudWatch destination from the forwarder configuration")
-				forwarders, err := verifiers.ListLogForwarders(ctx, conn, cfg.ClusterID)
-				Expect(err).NotTo(HaveOccurred(), "listing log forwarders")
-				fw, err := verifiers.FindCloudWatchLogForwarder(forwarders, "")
-				Expect(err).NotTo(HaveOccurred(), "finding CloudWatch log forwarder")
-				logGroup = fw.Cloudwatch().LogGroupName()
-				Expect(logGroup).NotTo(BeEmpty(), "forwarder has no CloudWatch log group configured")
-			}
+			_, logGroup := resolveCloudWatchForwarder(ctx)
 
 			tc := framework.NewTestContext(cfg, conn)
 			namespace, startTime := createMarkerNamespace(ctx, tc)

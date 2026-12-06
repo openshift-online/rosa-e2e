@@ -1,7 +1,9 @@
 package verifiers
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	cwtypes "github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs/types"
 	cmv1 "github.com/openshift-online/ocm-sdk-go/clustersmgmt/v1"
@@ -296,6 +298,121 @@ func TestVerifyResolvedApplications(t *testing.T) {
 		fw := resolvedForwarder(t, []string{"api", "brand-new-group"}, fullyResolved, "ready")
 		if err := VerifyResolvedApplications(fw); err != nil {
 			t.Fatalf("expected unknown group to be skipped, got: %v", err)
+		}
+	})
+}
+
+func TestEvaluateGroupDelivery(t *testing.T) {
+	// Observed on a live staging cluster: streams are named after the
+	// producing pod, <app>-<replicaset-hash>-<pod-hash>.
+	now := time.Now()
+	inventoryWith := func(streams map[string]time.Time) *StreamInventory {
+		return &StreamInventory{LastEvent: streams}
+	}
+	forwarderWithGroups := func(t *testing.T, groups ...string) *cmv1.LogForwarder {
+		t.Helper()
+		builder := cmv1.NewLogForwarder().
+			Cloudwatch(cmv1.NewLogForwarderCloudWatchConfig().LogGroupName("g"))
+		groupBuilders := make([]*cmv1.LogForwarderGroupBuilder, 0, len(groups))
+		for _, group := range groups {
+			groupBuilders = append(groupBuilders, cmv1.NewLogForwarderGroup().ID(group))
+		}
+		fw, err := builder.Groups(groupBuilders...).Build()
+		if err != nil {
+			t.Fatalf("building forwarder: %v", err)
+		}
+		return fw
+	}
+
+	allGroups := []string{"api", "authentication", "controller manager", "scheduler", "autoscaling"}
+	healthy := map[string]time.Time{
+		"kube-apiserver-8d8d6bd48-kj44f":      now,
+		"audit-webhook-555496f466-2xx8c":      now.Add(-time.Minute),
+		"konnectivity-agent-cdc5f89b5-lbll8":  now,
+		"ignition-server-745844878d-m58hx":    now.Add(-2 * time.Minute),
+		"capi-provider-65c9598cb4-9t47m":      now, // capi-provider-controller-manager
+		"dns-operator-76d6dc8577-jvls7":       now,
+		"kube-scheduler-7f7c474678-7gj65":     now,
+		"karpenter-6d77d6f8df-2kw8b":          now,
+		"karpenter-operator-6649f8d8b7-lzgdh": now,
+	}
+
+	t.Run("every group delivering", func(t *testing.T) {
+		fw := forwarderWithGroups(t, allGroups...)
+		ok, report := EvaluateGroupDelivery(inventoryWith(healthy), fw, now.Add(-time.Hour))
+		if !ok {
+			t.Fatalf("expected all groups to deliver, got report:\n%s", report)
+		}
+	})
+
+	t.Run("a group with no delivering application fails", func(t *testing.T) {
+		fw := forwarderWithGroups(t, allGroups...)
+		noAutoscaling := make(map[string]time.Time, len(healthy))
+		for name, last := range healthy {
+			if strings.HasPrefix(name, "karpenter") {
+				continue
+			}
+			noAutoscaling[name] = last
+		}
+		ok, report := EvaluateGroupDelivery(inventoryWith(noAutoscaling), fw, now.Add(-time.Hour))
+		if ok {
+			t.Fatal("expected the autoscaling group to fail when karpenter delivers nothing")
+		}
+		if !strings.Contains(report, "autoscaling") || !strings.Contains(report, "NOT delivering") {
+			t.Errorf("report should name the failing group, got:\n%s", report)
+		}
+	})
+
+	t.Run("stale streams do not count as delivering", func(t *testing.T) {
+		fw := forwarderWithGroups(t, "scheduler")
+		stale := map[string]time.Time{"kube-scheduler-7f7c474678-7gj65": now.Add(-2 * time.Hour)}
+		ok, _ := EvaluateGroupDelivery(inventoryWith(stale), fw, now.Add(-time.Hour))
+		if ok {
+			t.Fatal("expected a group whose only stream is stale to fail")
+		}
+	})
+
+	t.Run("pod-name variant prefixes match", func(t *testing.T) {
+		fw := forwarderWithGroups(t, "controller manager")
+		variants := map[string]time.Time{
+			"aws-cloud-controller-manager-6786787695-vqh6w": now,
+			"capi-provider-65c9598cb4-9t47m":                now,
+		}
+		ok, _ := EvaluateGroupDelivery(inventoryWith(variants), fw, now.Add(-time.Minute))
+		if !ok {
+			t.Fatal("expected the documented name variants to match their streams")
+		}
+	})
+
+	t.Run("unknown group requires any stream", func(t *testing.T) {
+		fw := forwarderWithGroups(t, "brand-new-group")
+		ok, _ := EvaluateGroupDelivery(inventoryWith(map[string]time.Time{"anything-1": now}), fw, now.Add(-time.Minute))
+		if !ok {
+			t.Fatal("expected an unknown group to pass with any delivering stream")
+		}
+		ok, _ = EvaluateGroupDelivery(inventoryWith(map[string]time.Time{}), fw, now.Add(-time.Minute))
+		if ok {
+			t.Fatal("expected an unknown group to fail with no streams")
+		}
+	})
+
+	t.Run("application-selected forwarder evaluates audit apps", func(t *testing.T) {
+		fw, err := cmv1.NewLogForwarder().
+			Cloudwatch(cmv1.NewLogForwarderCloudWatchConfig().LogGroupName("g")).
+			Applications("kube-apiserver").Build()
+		if err != nil {
+			t.Fatalf("building forwarder: %v", err)
+		}
+		ok, _ := EvaluateGroupDelivery(inventoryWith(healthy), fw, now.Add(-time.Hour))
+		if !ok {
+			t.Fatal("expected the audit-bearing applications to deliver")
+		}
+		ok, report := EvaluateGroupDelivery(inventoryWith(map[string]time.Time{}), fw, now.Add(-time.Hour))
+		if ok {
+			t.Fatal("expected no streams to fail")
+		}
+		if !strings.Contains(report, "audit-bearing applications") {
+			t.Errorf("report should name the fallback group, got:\n%s", report)
 		}
 	})
 }

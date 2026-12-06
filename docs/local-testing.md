@@ -246,9 +246,12 @@ OCM_TOKEN=$(ocm token) AWS_REGION=${REGION} LABEL_FILTER="Feature:LogForwarding"
 ```
 
 `AWS_REGION` must match the region the log group was created in (the delivery
-spec queries CloudWatch through it). The specs generate their marker by
-creating/deleting a uniquely named namespace and asserting its audit records
-arrive in the log group — delivery, not just configuration acceptance. The
+specs query CloudWatch through it). Delivery is proven twice over: every
+forwarded log group must have a delivering stream in the destination (streams
+are named after the producing pod, `<app>-<hash>`; a group passes when one of
+its applications has a stream with a recent event), and the audit-bearing
+`api` group is proven end-to-end through a marker — a uniquely named namespace
+whose audit records must arrive, with the record shape asserted. The
 destination is derived from the forwarder's own configuration via the OCM API
 (`LOG_FORWARDER_LOG_GROUP` from the cluster env file overrides it and pins the
 expected destination). The `api` group payload shape is asserted strictly by
