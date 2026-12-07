@@ -118,6 +118,50 @@ collateral from a known outage:
   not a job-specific defect. Only reopen normal triage once the platform is
   healthy and the failure still reproduces.
 
+- **Do not file DPTP tickets for single-occurrence build-farm flakes.**
+  Node/worker-level infra errors -- pod sandbox creation timeouts,
+  `RST_STREAM` / context-deadline network errors, image pull or registry
+  blips, disk/memory/PID pressure on one worker, one build cluster briefly
+  unreachable -- are presumed transient until they recur. DPTP has
+  explicitly asked not to receive a ticket per occurrence of these. A
+  single-run occurrence gets NO new DPTP ticket. This filter applies only
+  when NO platform incident is active -- during an active incident the
+  incident rule above governs (hold retests, link or open the incident
+  ticket).
+  - First establish whether it repeats. Trigger a retest if you can, or
+    schedule a follow-up to check the job's next scheduled run. Also
+    check the job's earlier run history for the same error signature --
+    recurrence in a prior window counts even if the next run is green.
+    A burst of the same signature within one short window counts as ONE
+    occurrence (one event), not recurrence: run the one-off logic on the
+    burst as a unit, and link any ticket the burst already produced
+    rather than opening a per-occurrence one.
+    If the re-run is green AND no earlier run shows the same signature,
+    the failure is a confirmed one-off: post that in the thread (build
+    cluster, node if known, error signature) and stop at **Resolved** --
+    no ticket and no resilience fix PR. (Step 3 artifact-remediation
+    PRs still apply: if this run's artifacts were too thin to confirm
+    the signature, that gap gets its PR regardless of the green re-run.)
+    If the signature did recur in an earlier run, fall through to the
+    filing rules below even though the re-run was green.
+  - File in DPTP only when the failure is not transient:
+    - The same error signature recurs across separate runs or windows
+      (not just the single burst of one incident window): the same
+      error class AND the same build cluster or node. Matching on only
+      one of the two -- two unrelated errors that happen to share a
+      build cluster -- is NOT recurrence. Include the recurrence
+      evidence (runs, timestamps) in the ticket so DPTP gets a pattern,
+      not one anecdote.
+    - It is a durable config/infra defect (blocked secret collection,
+      missing or expired credential, quota exhaustion, step-registry or
+      ci-operator breakage) -- these are never transient; file normally.
+    - The job is release-gating and stays blocked with no retry path.
+  - Before filing anything new, search DPTP for an existing open ticket
+    covering the same signature (build cluster, node, error class) and
+    link it in the thread instead of opening a duplicate. A recurring
+    host problem is ONE DPTP ticket with accumulating evidence, not one
+    ticket per affected run.
+
 ### Known repo mappings (test source vs. import paths)
 
 Some test repos use Go module paths that differ from their actual repo
@@ -255,8 +299,11 @@ concrete outcome for the bucket:
   team/component and is not a silent duplicate. The fix belongs to that
   team, so a filed+owned ticket reaches `Tracked` -- no PR of yours is
   required; note that in the thread.
-- **Env/config/stability**: confirm a tracking issue exists. If the fix is a
-  config change you have grant to make (IAM policy file, saas file,
+- **Env/config/stability**: confirm a tracking issue exists -- unless the
+  Step 1 transient filter applies (single-occurrence build-farm flake,
+  no active platform incident), in which case a green re-run reaches
+  `Resolved` with no ticket. If the fix
+  is a config change you have grant to make (IAM policy file, saas file,
   step-registry config), open the PR yourself rather than only proposing it
   -- that reaches `Tracked` with a linked PR. If the fix belongs to another
   team, the filed+owned ticket alone reaches `Tracked`; say so in the thread.
