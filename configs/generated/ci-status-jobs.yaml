@@ -18,7 +18,7 @@ categories:
   - id: rosa-e2e-stg
     name: ROSA E2E STG
     scope: platform
-    prow_filter: https://prow.ci.openshift.org/?repo=openshift-online%2Frosa-e2e&type=periodic&job=*rosa-e2e-main-periodics-*
+    prow_filter: https://prow.ci.openshift.org/?repo=openshift-online%2Frosa-e2e&type=periodic&job=*rosa-e2e-main-*staging*
     gating: true
     team:
       id: 97412673-7d28-430b-bdee-ce3d1eb702b2
