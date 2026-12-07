@@ -45,11 +45,12 @@ var (
 
 // Feature labels (cluster-level features; use to include/exclude feature-specific test suites)
 var (
-	FIPS        = ginkgo.Label("Feature:FIPS")
-	KMS         = ginkgo.Label("Feature:KMS")
-	Autoscaling = ginkgo.Label("Feature:Autoscaling")
-	SharedVPC   = ginkgo.Label("Feature:SharedVPC")
-	ZeroEgress  = ginkgo.Label("Feature:ZeroEgress")
+	FIPS          = ginkgo.Label("Feature:FIPS")
+	KMS           = ginkgo.Label("Feature:KMS")
+	Autoscaling   = ginkgo.Label("Feature:Autoscaling")
+	SharedVPC     = ginkgo.Label("Feature:SharedVPC")
+	ZeroEgress    = ginkgo.Label("Feature:ZeroEgress")
+	LogForwarding = ginkgo.Label("Feature:LogForwarding")
 )
 
 // Test area categories
