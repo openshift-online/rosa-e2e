@@ -98,7 +98,7 @@ Not every CI failure is a ROSA-side problem. Build-farm/Prow infrastructure issu
 
 **Don't just write these off as "transient, no action."** They recur, and without a tracked DPTP issue there's no owner and no way to distinguish a one-off blip from a systemic build-farm regression. When you hit one:
 
-1. Ask `@chai-bot` in the relevant thread to search for an existing DPTP issue for the same failure signature, and open one if none exists.
+1. Ask `@chai-bot` in the relevant thread to search for an existing DPTP issue for the same failure signature, and open one if none exists -- but only after confirming the failure is not a single-occurrence flake: the same signature has recurred across separate runs or windows, or it's a durable config defect (blocked secret collection, credential outage, quota). A one-off worker-level blip (sandbox timeout, network error, node pressure) gets a retest, not a ticket -- chai-bot's reactive triage instruction applies the same transient filter (`.chai-bot/rosa_ci_reactive_triage.md`).
 2. If it's urgent (broad job impact, not just one PR), escalate directly in `#forum-ocp-testplatform` and ping `@dptp-triage`.
 3. Note the DPTP ticket in whatever Jira you filed on the ROSA side so the two are cross-linked.
 
