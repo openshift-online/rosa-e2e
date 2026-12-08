@@ -33,6 +33,9 @@ const (
 	hcDiagnosticsPodName     = "openshift-apiserver-6d9bf9f8c4-sentinelpod"
 	hcDiagnosticsNodeName    = "ip-10-0-7-42.ec2.internal"
 	hcDiagnosticsReplicaSet  = "openshift-apiserver-6d9bf9f8c4"
+	hcDiagnosticsPodIP       = "10.128.4.17"
+	hcDiagnosticsHostIP      = "10.0.7.42"
+	hcDiagnosticsPodUID      = "pod-uid"
 )
 
 var (
@@ -56,10 +59,12 @@ func hcDiagnosticsTime(t *testing.T, value string) metav1.Time {
 
 func hcDiagnosticsPod(name, phase string, containers ...corev1.ContainerStatus) *corev1.Pod {
 	return &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: hcDiagnosticsNamespace, Labels: hcDiagnosticsSelector},
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: hcDiagnosticsNamespace, UID: types.UID(hcDiagnosticsPodUID), Labels: hcDiagnosticsSelector},
 		Spec:       corev1.PodSpec{NodeName: hcDiagnosticsNodeName},
 		Status: corev1.PodStatus{
 			Phase: corev1.PodPhase(phase), Reason: hcDiagnosticsSensitive, Message: hcDiagnosticsSensitive,
+			PodIP: hcDiagnosticsPodIP, HostIP: hcDiagnosticsHostIP,
+			PodIPs:            []corev1.PodIP{{IP: hcDiagnosticsPodIP}},
 			ContainerStatuses: containers,
 		},
 	}
@@ -274,7 +279,9 @@ func TestHostedClusterFailureDiagnosticsLeaksNothing(t *testing.T) {
 		"OtherComponentEvent",
 		"UnownedReplicaSetEvent",
 		"NodeNotReady",
-		"10.0.7.42",
+		hcDiagnosticsPodIP,
+		hcDiagnosticsHostIP,
+		hcDiagnosticsPodUID,
 		"message",
 		"pullSecret",
 		"kubeconfig",
@@ -288,17 +295,22 @@ func TestHostedClusterFailureDiagnosticsLeaksNothing(t *testing.T) {
 // TestHostedClusterFailureDiagnosticsBounded pins the caps: a management cluster that returns more
 // than the snapshot is willing to report must be truncated, not copied.
 func TestHostedClusterFailureDiagnosticsBounded(t *testing.T) {
-	client, dynamicClient := hcDiagnosticsFixture(t)
-	conditions := make([]interface{}, 0, hcDiagnosticsMaxConditions+8)
-	for index := range cap(conditions) {
+	client, _ := hcDiagnosticsFixture(t)
+	conditions := make([]interface{}, 0, hcDiagnosticsMaxConditions+10)
+	for index := range hcDiagnosticsMaxConditions + 8 {
 		conditions = append(conditions, map[string]interface{}{"type": fmt.Sprintf("Condition%d", index), "status": "False", "reason": "AsExpected"})
 	}
+	// Last in API order: the cap must keep the conditions the health verdict is made of.
+	conditions = append(conditions,
+		map[string]interface{}{"type": hcConditionAvailable, "status": "False", "reason": "AsExpected"},
+		map[string]interface{}{"type": hcConditionDegraded, "status": "True", "reason": "AsExpected"},
+	)
 	hostedCluster := &unstructured.Unstructured{Object: map[string]interface{}{
 		"apiVersion": "hypershift.openshift.io/v1beta1", "kind": "HostedCluster",
 		"metadata": map[string]interface{}{"name": hcDiagnosticsClusterName, "namespace": hcDiagnosticsFixtureNamespaces.HCNamespace},
 		"status":   map[string]interface{}{"conditions": conditions},
 	}}
-	dynamicClient = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), hostedCluster)
+	dynamicClient := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), hostedCluster)
 
 	pods := &corev1.PodList{ListMeta: metav1.ListMeta{Continue: "next-page"}}
 	for index := range hcDiagnosticsMaxPods + 8 {
@@ -317,6 +329,9 @@ func TestHostedClusterFailureDiagnosticsBounded(t *testing.T) {
 	assertReadStatus(t, snapshot, map[string]string{"hostedClusterConditions": "truncated", "componentPods": "truncated", "componentEvents": "truncated"})
 	if len(snapshot.HostedClusterConditions) != hcDiagnosticsMaxConditions {
 		t.Fatalf("reported %d conditions, want %d", len(snapshot.HostedClusterConditions), hcDiagnosticsMaxConditions)
+	}
+	if got := []string{snapshot.HostedClusterConditions[0].Type, snapshot.HostedClusterConditions[1].Type}; !slices.Equal(got, []string{hcConditionAvailable, hcConditionDegraded}) {
+		t.Fatalf("the condition cap dropped the verdict's own conditions, leading with %v", got)
 	}
 	if len(snapshot.ComponentPods) != hcDiagnosticsMaxPods {
 		t.Fatalf("reported %d pods, want %d", len(snapshot.ComponentPods), hcDiagnosticsMaxPods)
@@ -453,6 +468,20 @@ func TestHostedClusterFailureDiagnosticsHandlesMalformedConditions(t *testing.T)
 	}
 }
 
+// TestHostedClusterFailureDiagnosticsSurvivesPanic covers the last way an advisory snapshot could
+// cost the verdict: Gomega evaluates it inside the failing assertion, so a panic would escape the
+// spec and replace the health failure with a stack trace.
+func TestHostedClusterFailureDiagnosticsSurvivesPanic(t *testing.T) {
+	client, dynamicClient := hcDiagnosticsFixture(t)
+	client.PrependReactor("get", "deployments", func(clienttesting.Action) (bool, runtime.Object, error) {
+		panic(hcDiagnosticsSensitive)
+	})
+	output := DescribeHostedClusterFailure(context.Background(), client, dynamicClient, hcDiagnosticsFixtureNamespaces)
+	if want := hcDiagnosticsHeader + " " + diagnosticUnavailable; output != want {
+		t.Fatalf("a panicking collector produced %q, want %q", output, want)
+	}
+}
+
 // TestDiagnosticsContextDetachesFromCaller covers the reason collection runs on its own deadline:
 // the assertion it describes may well have failed because its own context expired.
 func TestDiagnosticsContextDetachesFromCaller(t *testing.T) {
@@ -467,11 +496,11 @@ func TestDiagnosticsContextDetachesFromCaller(t *testing.T) {
 	if !ok || time.Until(deadline) <= 0 {
 		t.Fatalf("collection must run under its own deadline, got %v (set: %v)", deadline, ok)
 	}
-	if nilCtx, nilCancel := diagnosticsContext(nil, time.Minute); nilCtx.Err() != nil {
-		nilCancel()
+	var missing context.Context
+	absentCtx, cancelAbsent := diagnosticsContext(missing, time.Minute)
+	defer cancelAbsent()
+	if absentCtx.Err() != nil {
 		t.Fatal("a missing caller context must still yield a usable one")
-	} else {
-		nilCancel()
 	}
 }
 

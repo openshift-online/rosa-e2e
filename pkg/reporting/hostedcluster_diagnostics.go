@@ -46,6 +46,12 @@ const (
 	hcDiagnosticsMaxPods       = 32
 	hcDiagnosticsMaxEvents     = 32
 
+	// hcConditionAvailable and hcConditionDegraded are the two conditions the health assertion
+	// judges. They are ordered ahead of the condition cap so that the snapshot explaining a
+	// verdict always carries the conditions that produced it.
+	hcConditionAvailable = "Available"
+	hcConditionDegraded  = "Degraded"
+
 	// hcDiagnosticsEventScanLimit bounds the single namespace-wide event list. The component
 	// filter is applied to the result, and an HCP namespace runs tens of deployments, so a
 	// budget of diagnosticLimit would often be spent entirely on other components and leave
@@ -207,7 +213,17 @@ func diagnosticsContext(ctx context.Context, totalTimeout time.Duration) (contex
 // intended as the deferred description of the HostedCluster health assertion, so it is only
 // evaluated when that assertion has already failed and it never reports an error of its own: a
 // sub-query that cannot be answered leaves a marker in readStatus.
-func DescribeHostedClusterFailure(ctx context.Context, client kubernetes.Interface, dynamicClient dynamic.Interface, namespaces MCNamespaces) string {
+//
+// Gomega evaluates this inside the failing assertion, so a panic here would replace the verdict
+// with a stack trace. The recover keeps that last failure mode out of the spec output, and the
+// recovered value is discarded rather than reported because it may carry server text.
+func DescribeHostedClusterFailure(ctx context.Context, client kubernetes.Interface, dynamicClient dynamic.Interface, namespaces MCNamespaces) (description string) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			description = hcDiagnosticsHeader + " " + diagnosticUnavailable
+		}
+	}()
+
 	ctx, cancel := diagnosticsContext(ctx, hcDiagnosticsTotalTimeout)
 	defer cancel()
 
@@ -264,7 +280,8 @@ func (snapshot *hostedClusterDiagnostics) collectHostedClusterConditions(read di
 		if raw != nil && !ok {
 			return false, errInvalidConditions
 		}
-		for _, item := range conditions[:min(len(conditions), hcDiagnosticsMaxConditions)] {
+		items := make([]hcDiagnosticCondition, 0, min(len(conditions), diagnosticLimit))
+		for _, item := range conditions[:min(len(conditions), diagnosticLimit)] {
 			condition, ok := item.(map[string]interface{})
 			if !ok {
 				continue
@@ -274,7 +291,7 @@ func (snapshot *hostedClusterDiagnostics) collectHostedClusterConditions(read di
 			reason, _, _ := unstructured.NestedString(condition, "reason")
 			probe, _, _ := unstructured.NestedString(condition, "lastProbeTime")
 			transition, _, _ := unstructured.NestedString(condition, "lastTransitionTime")
-			snapshot.HostedClusterConditions = append(snapshot.HostedClusterConditions, hcDiagnosticCondition{
+			items = append(items, hcDiagnosticCondition{
 				Type:               diagnosticIdentifierOrUnavailable(conditionType),
 				Status:             diagnosticConditionStatus(status),
 				Reason:             diagnosticIdentifierOrUnavailable(reason),
@@ -282,8 +299,30 @@ func (snapshot *hostedClusterDiagnostics) collectHostedClusterConditions(read di
 				LastTransitionTime: diagnosticTimestampString(transition),
 			})
 		}
-		return len(conditions) > hcDiagnosticsMaxConditions, nil
+		slices.SortStableFunc(items, func(left, right hcDiagnosticCondition) int {
+			return cmp.Or(
+				cmp.Compare(hcConditionPriority(left.Type), hcConditionPriority(right.Type)),
+				cmp.Compare(left.Type, right.Type),
+			)
+		})
+		snapshot.HostedClusterConditions = items[:min(len(items), hcDiagnosticsMaxConditions)]
+		return len(conditions) > diagnosticLimit || len(items) > hcDiagnosticsMaxConditions, nil
 	})
+}
+
+// hcConditionPriority orders the conditions so that the cap keeps the verdict's own: a
+// HostedCluster reports on the order of thirty conditions, so truncating in the order the API
+// returned them could drop Available and Degraded from the snapshot that explains a verdict
+// reached from exactly those two.
+func hcConditionPriority(conditionType string) int {
+	switch conditionType {
+	case hcConditionAvailable:
+		return 0
+	case hcConditionDegraded:
+		return 1
+	default:
+		return 2
+	}
 }
 
 // collectComponentDeployment records the component replica counts and conditions and returns the
