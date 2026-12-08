@@ -61,6 +61,16 @@ SHARED_VPC_BASE_DOMAIN="${SHARED_VPC_BASE_DOMAIN:-}"
 # specs; the env file exports FEATURE_ZERO_EGRESS=true so they self-select.
 ZERO_EGRESS_ENABLED="${ZERO_EGRESS_ENABLED:-false}"
 
+# Private cluster (day-1 feature, the HCP PrivateLink posture): set
+# PRIVATE=true PRIVATE_DEFAULT_INGRESS=true to create the cluster with
+# --private --default-ingress-private (private API endpoint, private default
+# apps ingress). Required by the Feature:PrivateLink specs; the env file
+# exports FEATURE_PRIVATE=true so they self-select. The cluster API is not
+# reachable from outside the VPC: run the specs with the backplane kubeconfig
+# (ocm backplane login <cluster-id>, see docs/local-testing.md).
+PRIVATE="${PRIVATE:-false}"
+PRIVATE_DEFAULT_INGRESS="${PRIVATE_DEFAULT_INGRESS:-false}"
+
 # AWS payer/billing account per OCM environment
 # integration/staging: 277304166082 (osd-staging-1) or 811685182089 (osd-staging-2)
 # production: 922711891673 (rhcontrol)
@@ -189,6 +199,11 @@ PRIVATE_SUBNET_IDS=$(aws cloudformation describe-stacks \
   --output text)
 
 SUBNET_IDS="${PUBLIC_SUBNET_IDS},${PRIVATE_SUBNET_IDS}"
+# A private cluster rejects subnets with an internet-gateway route: pass the
+# private subnets only.
+if [[ "${PRIVATE}" == "true" ]]; then
+  SUBNET_IDS="${PRIVATE_SUBNET_IDS}"
+fi
 
 echo "VPC: ${VPC_ID}"
 echo "Stack: ${STACK_NAME}"
@@ -765,6 +780,13 @@ COMPUTE_NODES_ARGS="--replicas ${COMPUTE_NODES}"
 if [[ "${ENABLE_AUTOSCALING}" == "true" ]]; then
   COMPUTE_NODES_ARGS="--enable-autoscaling --min-replicas ${MIN_REPLICAS} --max-replicas ${MAX_REPLICAS}"
 fi
+PRIVATE_ARGS=""
+if [[ "${PRIVATE}" == "true" ]]; then
+  PRIVATE_ARGS="--private"
+fi
+if [[ "${PRIVATE_DEFAULT_INGRESS}" == "true" ]]; then
+  PRIVATE_ARGS="${PRIVATE_ARGS} --default-ingress-private"
+fi
 rosa create cluster \
   --cluster-name "${CLUSTER_NAME}" \
   --hosted-cp \
@@ -782,6 +804,7 @@ rosa create cluster \
   ${KMS_ARGS} \
   ${SHARED_VPC_ARGS} \
   ${ZERO_EGRESS_ARGS} \
+  ${PRIVATE_ARGS} \
   --yes
 
 CLUSTER_ID=$(rosa describe cluster -c "${CLUSTER_NAME}" -o json | jq -r '.id')
@@ -838,6 +861,9 @@ export ZERO_EGRESS_ENABLED=${ZERO_EGRESS_ENABLED}
 export ZERO_EGRESS_ENDPOINT_IDS="${ZERO_EGRESS_ENDPOINT_IDS}"
 export ZERO_EGRESS_ENDPOINT_SG_ID=${ZERO_EGRESS_ENDPOINT_SG_ID}
 export FEATURE_ZERO_EGRESS=${ZERO_EGRESS_ENABLED}
+export PRIVATE=${PRIVATE}
+export PRIVATE_DEFAULT_INGRESS=${PRIVATE_DEFAULT_INGRESS}
+export FEATURE_PRIVATE=${PRIVATE}
 EOF
 
 echo ""
@@ -867,6 +893,15 @@ if [[ "${ZERO_EGRESS_ENABLED}" == "true" ]]; then
   echo "The env file pre-sets FEATURE_ZERO_EGRESS=true for the Feature:ZeroEgress specs."
   echo "Run only the zero egress specs:"
   echo "  OCM_TOKEN=\$(ocm token) LABEL_FILTER=\"Feature:ZeroEgress\" make test"
+fi
+if [[ "${PRIVATE}" == "true" ]]; then
+  echo ""
+  echo "The env file pre-sets FEATURE_PRIVATE=true for the Feature:PrivateLink specs."
+  echo "The API is private: fetch the backplane kubeconfig first, then run the specs:"
+  echo "  ocm backplane login ${CLUSTER_ID}"
+  echo "  export KUBECONFIG=~/.kube/config   # the backplane kubeconfig"
+  echo "  source /tmp/rosa-e2e-cluster.env"
+  echo "  OCM_TOKEN=\$(ocm token) LABEL_FILTER=\"Feature:PrivateLink\" make test"
 fi
 echo ""
 echo "Clean up:"

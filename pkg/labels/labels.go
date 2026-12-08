@@ -51,6 +51,7 @@ var (
 	SharedVPC     = ginkgo.Label("Feature:SharedVPC")
 	ZeroEgress    = ginkgo.Label("Feature:ZeroEgress")
 	LogForwarding = ginkgo.Label("Feature:LogForwarding")
+	PrivateLink   = ginkgo.Label("Feature:PrivateLink")
 )
 
 // Test area categories
