@@ -104,12 +104,17 @@ var _ = Describe("PrivateLink: Connectivity",
 
 			By("Running the private-connectivity probe pod")
 			podName := "privatelink-probe"
+			// Every emitted line must be a single line: the Go side parses the
+			// probe output line by line. getent can emit several
+			// whitespace-separated addresses per line, so every field is
+			// printed; the /version response is indented JSON with internal
+			// newlines, so it is flattened.
 			probe := fmt.Sprintf(`
 set -e
-echo "API_DNS: $(getent hosts %s | awk '{print $1}' | tr '\n' ' ')"
-echo "CONSOLE_DNS: $(getent hosts %s | awk '{print $1}' | tr '\n' ' ')"
-echo "API_HTTP: $(curl -sk --max-time 30 https://%s/version | head -c 200)"
-echo "CONSOLE_HTTP: $(curl -sk --max-time 30 -o /dev/null -w '%%{http_code}' https://%s)`,
+echo "API_DNS: $(getent hosts %s | awk '{for (i = 1; i <= NF; i++) print $i}' | tr '\n' ' ')"
+echo "CONSOLE_DNS: $(getent hosts %s | awk '{for (i = 1; i <= NF; i++) print $i}' | tr '\n' ' ')"
+echo "API_HTTP: $(curl -sk --max-time 30 https://%s/version | tr '\n' ' ')"
+echo "CONSOLE_HTTP: $(curl -sk --max-time 30 -o /dev/null -w '%%{http_code}' https://%s)"`,
 				apiHost, consoleHost, apiHost, consoleHost)
 			pod := &corev1.Pod{
 				ObjectMeta: metav1.ObjectMeta{Name: podName, Namespace: namespace},

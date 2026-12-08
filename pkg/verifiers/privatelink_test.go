@@ -10,13 +10,26 @@ func TestExtractGetentAddresses(t *testing.T) {
 172.30.0.10     kubernetes.default.svc.cluster.local
 not-an-ip       garbage
 fd00::1         ipv6.example
+10.0.0.5 52.94.236.248  multi-address.example
 `
 	addresses := ExtractGetentAddresses(output)
-	if len(addresses) != 3 {
-		t.Fatalf("expected 3 addresses, got %d (%v)", len(addresses), addresses)
+	if len(addresses) != 5 {
+		t.Fatalf("expected 5 addresses, got %d (%v)", len(addresses), addresses)
 	}
 	if addresses[0].String() != "10.0.151.244" {
 		t.Errorf("first address: got %s, want 10.0.151.244", addresses[0])
+	}
+	if addresses[4].String() != "52.94.236.248" {
+		t.Errorf("last address: got %s, want 52.94.236.248 (every field of a multi-address line must be parsed)", addresses[4])
+	}
+}
+
+func TestExtractGetentAddressesMultiAddressLineClassification(t *testing.T) {
+	// The probe emits one token per line, but a multi-address getent line must
+	// not let a public address hide behind a private one.
+	output := "10.0.0.1 52.94.236.248 api.example\n"
+	if AllPrivateIPv4(ExtractGetentAddresses(output)) {
+		t.Fatal("a mixed private/public line must not classify as private")
 	}
 }
 

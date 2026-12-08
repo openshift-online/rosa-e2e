@@ -12,17 +12,16 @@ import (
 // addresses, and from the management cluster that the AVO VpcEndpoints are
 // Available.
 
-// ExtractGetentAddresses parses the address column of `getent hosts` output
-// (one "address canonical-name" pair per line), skipping unparseable lines.
+// ExtractGetentAddresses parses every whitespace-separated address token of
+// `getent hosts` output (the probe emits one token per line, but getent
+// itself may put several addresses on one line), skipping unparseable tokens.
 func ExtractGetentAddresses(output string) []net.IP {
 	var addresses []net.IP
 	for line := range strings.SplitSeq(output, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 0 {
-			continue
-		}
-		if ip := net.ParseIP(fields[0]); ip != nil {
-			addresses = append(addresses, ip)
+		for field := range strings.FieldsSeq(line) {
+			if ip := net.ParseIP(field); ip != nil {
+				addresses = append(addresses, ip)
+			}
 		}
 	}
 	return addresses
