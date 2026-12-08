@@ -160,8 +160,8 @@ categories:
       - name: HCP Private
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-rosa-hcp-e2e-private-staging
         gating: false
-      - name: HCP PrivateLink Connectivity / MC Health
-        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-rosa-hcp-e2e-privatelink-connectivity-mc-health-staging
+      - name: HCP PrivateLink
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-privatelink
         gating: false
       - name: STS PrivateLink
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-rosa-classic-sts-e2e-privatelink-staging
