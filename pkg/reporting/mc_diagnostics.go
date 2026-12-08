@@ -13,7 +13,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 )
@@ -219,7 +218,7 @@ func WriteMCFailureDiagnostics(ctx context.Context, client kubernetes.Interface,
 		return truncated, nil
 	})
 	read("hostedCluster", func(requestCtx context.Context) (bool, error) {
-		hostedCluster, err := dynamicClient.Resource(schema.GroupVersionResource{Group: "hypershift.openshift.io", Version: "v1beta1", Resource: "hostedclusters"}).Namespace(namespaces.HCNamespace).Get(requestCtx, namespaces.ClusterName, metav1.GetOptions{})
+		hostedCluster, err := dynamicClient.Resource(hostedClusterGVR).Namespace(namespaces.HCNamespace).Get(requestCtx, namespaces.ClusterName, metav1.GetOptions{})
 		if err != nil {
 			return false, err
 		}
