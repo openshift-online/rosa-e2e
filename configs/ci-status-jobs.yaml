@@ -203,22 +203,22 @@ categories:
     slack_channel: wg-rosa-cicd
     slack_alias: rosa-release-assurance-team
     labels: [ci-failure, rosa-e2e]
-    prow_filter: "https://prow.ci.openshift.org/?repo=openshift-online%2Frosa-e2e&type=periodic&job=*rosa-e2e-main-periodics-rosa-hcp-*staging"
+    prow_filter: "https://prow.ci.openshift.org/?repo=openshift-online%2Frosa-e2e&type=periodic&job=*rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-*"
     jobs:
       - name: HCP External OIDC
-        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-rosa-hcp-external-oidc-e2e-staging
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-external-oidc
       - name: HCP VPC-CNI
-        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-rosa-hcp-e2e-aws-vpc-cni-staging
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-vpc-cni
       - name: HCP KMS Encryption
-        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-rosa-hcp-kms-e2e-staging
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-kms
       - name: HCP Autoscaling
-        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-rosa-hcp-autoscaling-e2e-staging
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-autoscaling
       - name: HCP Shared VPC
-        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-rosa-hcp-shared-vpc-e2e-staging
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-shared-vpc
       - name: HCP Zero Egress
-        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-rosa-hcp-zero-egress-e2e-staging
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-zero-egress
       - name: HCP Log Forwarding
-        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-rosa-hcp-log-forwarding-e2e-staging
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-log-forwarding
 
   - id: capa-e2e-stg
     scope: component
