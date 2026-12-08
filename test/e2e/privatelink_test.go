@@ -105,14 +105,16 @@ var _ = Describe("PrivateLink: Connectivity",
 			By("Running the private-connectivity probe pod")
 			podName := "privatelink-probe"
 			// Every emitted line must be a single line: the Go side parses the
-			// probe output line by line. getent can emit several
-			// whitespace-separated addresses per line, so every field is
-			// printed; the /version response is indented JSON with internal
-			// newlines, so it is flattened.
+			// probe output line by line. getent ahosts enumerates the complete
+			// address list (musl's getent hosts prints only the first address,
+			// which could hide a public record behind a private one); it
+			// repeats each address per socket type, so the addresses are
+			// deduplicated. The /version response is indented JSON with
+			// internal newlines, so it is flattened.
 			probe := fmt.Sprintf(`
 set -e
-echo "API_DNS: $(getent hosts %s | awk '{for (i = 1; i <= NF; i++) print $i}' | tr '\n' ' ')"
-echo "CONSOLE_DNS: $(getent hosts %s | awk '{for (i = 1; i <= NF; i++) print $i}' | tr '\n' ' ')"
+echo "API_DNS: $(getent ahosts %s | awk '{print $1}' | sort -u | tr '\n' ' ')"
+echo "CONSOLE_DNS: $(getent ahosts %s | awk '{print $1}' | sort -u | tr '\n' ' ')"
 echo "API_HTTP: $(curl -sk --max-time 30 https://%s/version | tr '\n' ' ')"
 echo "CONSOLE_HTTP: $(curl -sk --max-time 30 -o /dev/null -w '%%{http_code}' https://%s)"`,
 				apiHost, consoleHost, apiHost, consoleHost)

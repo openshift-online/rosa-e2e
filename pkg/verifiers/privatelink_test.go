@@ -6,11 +6,15 @@ import (
 )
 
 func TestExtractGetentAddresses(t *testing.T) {
-	output := `10.0.151.244    api.j3x4l.s3.devshift.org
-172.30.0.10     kubernetes.default.svc.cluster.local
+	// getent ahosts output: one "address socket-type" pair per line, every
+	// address of the answer repeated per socket type (the probe deduplicates
+	// with sort -u, but the parser must not depend on that).
+	output := `10.0.151.244    STREAM
+10.0.151.244    DGRAM
+172.30.0.10     STREAM
 not-an-ip       garbage
-fd00::1         ipv6.example
-10.0.0.5 52.94.236.248  multi-address.example
+fd00::1         STREAM
+52.94.236.248   STREAM
 `
 	addresses := ExtractGetentAddresses(output)
 	if len(addresses) != 5 {
@@ -20,16 +24,17 @@ fd00::1         ipv6.example
 		t.Errorf("first address: got %s, want 10.0.151.244", addresses[0])
 	}
 	if addresses[4].String() != "52.94.236.248" {
-		t.Errorf("last address: got %s, want 52.94.236.248 (every field of a multi-address line must be parsed)", addresses[4])
+		t.Errorf("last address: got %s, want 52.94.236.248 (every answer must be enumerated)", addresses[4])
 	}
 }
 
-func TestExtractGetentAddressesMultiAddressLineClassification(t *testing.T) {
-	// The probe emits one token per line, but a multi-address getent line must
-	// not let a public address hide behind a private one.
-	output := "10.0.0.1 52.94.236.248 api.example\n"
+func TestExtractGetentAddressesMultiAnswerClassification(t *testing.T) {
+	// A hostname answering with both a private and a public address must not
+	// classify as private — this is exactly what getent ahosts (which
+	// enumerates the complete answer, unlike musl's getent hosts) surfaces.
+	output := "10.0.0.1 STREAM\n10.0.0.1 DGRAM\n52.94.236.248 STREAM\n"
 	if AllPrivateIPv4(ExtractGetentAddresses(output)) {
-		t.Fatal("a mixed private/public line must not classify as private")
+		t.Fatal("a mixed private/public answer must not classify as private")
 	}
 }
 
