@@ -10,7 +10,7 @@ func TestCIStatusNewScheduledCoverageIsInformational(t *testing.T) {
 		"periodics-weekly-rosa-cli-hcp-staging-vpc-cni":                                        "rosa-cx-e2e",
 		"periodics-weekly-rosa-cli-hcp-staging-external-oidc":                                  "rosa-cx-e2e",
 		"periodics-rosa-hcp-e2e-private-staging":                                               "rosa-e2e-stg",
-		"periodics-weekly-rosa-cli-hcp-staging-privatelink":                    "rosa-e2e-stg",
+		"periodics-weekly-rosa-cli-hcp-staging-privatelink": "rosa-cx-e2e",
 		"periodics-rosa-classic-sts-e2e-privatelink-staging":                                   "rosa-e2e-stg",
 		"ho-upgrade-rosa-hcp-ho-upgrade-staging":                                               "rosa-e2e-stg",
 		"periodics-rosa-hcp-e2e-integration-stable-4-20":                                       "rosa-e2e-int",
