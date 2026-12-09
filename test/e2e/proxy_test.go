@@ -48,17 +48,26 @@ func skipUnlessProxy() {
 }
 
 // egressProbePod returns a pod that pulls its image from a public registry and
-// reports the external address the cluster egress is seen from.
-func egressProbePod(namespace, name string) *corev1.Pod {
+// reports the external address the cluster egress is seen from when using the
+// cluster's proxy. Plain pods do NOT inherit the cluster-wide proxy env (only
+// builds and platform components do — verified live), so the proxy env is set
+// explicitly from the cluster's own proxy configuration.
+func egressProbePod(namespace, name, httpProxy, httpsProxy string) *corev1.Pod {
 	return &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
 		Spec: corev1.PodSpec{
 			Containers: []corev1.Container{{
 				// Pulling this image through the proxy is itself part of the
 				// assertion: public-registry image pulls must work.
-				Name:            "egress-probe",
-				Image:           "quay.io/curl/curl:latest",
-				Command:         []string{"sh", "-c", "curl -s --max-time 30 https://api.ipify.org && echo"},
+				Name:  "egress-probe",
+				Image: "quay.io/curl/curl:latest",
+				Command: []string{"sh", "-c",
+					"curl -s --max-time 30 https://api.ipify.org && echo"},
+				Env: []corev1.EnvVar{
+					{Name: "http_proxy", Value: httpProxy},
+					{Name: "https_proxy", Value: httpsProxy},
+					{Name: "no_proxy", Value: "localhost,127.0.0.1,.svc,.cluster.local"},
+				},
 				SecurityContext: restrictedSecurityContext(),
 			}},
 			RestartPolicy: corev1.RestartPolicyNever,
@@ -127,6 +136,14 @@ var _ = Describe("Proxy: Egress",
 			By("Initializing hosted cluster clients")
 			Expect(tc.InitHCClients()).To(Succeed())
 
+			By("Reading the cluster's proxy configuration from OCM")
+			resp, err := tc.Connection().ClustersMgmt().V1().Clusters().Cluster(cfg.ClusterID).Get().SendContext(ctx)
+			Expect(err).NotTo(HaveOccurred(), "getting cluster from OCM")
+			proxy := resp.Body().Proxy()
+			Expect(proxy).NotTo(BeNil(), "cluster has no proxy configuration")
+			Expect(proxy.HTTPProxy()).NotTo(BeEmpty(), "http_proxy is not set")
+			Expect(proxy.HTTPSProxy()).NotTo(BeEmpty(), "https_proxy is not set")
+
 			namespace := "e2e-proxy-egress"
 			By("Creating probe namespace " + namespace)
 			cleanup, err := framework.CreateTestNamespace(ctx, tc.HCKubeClient(), namespace)
@@ -135,10 +152,11 @@ var _ = Describe("Proxy: Egress",
 			}
 			Expect(err).NotTo(HaveOccurred(), "creating probe namespace")
 
-			By("Running the egress probe pod (public image pull + external IP echo)")
+			By("Running the egress probe pod (public image pull + external IP echo through the proxy)")
 			podName := "proxy-egress-probe"
 			_, err = tc.HCKubeClient().CoreV1().Pods(namespace).Create(ctx,
-				egressProbePod(namespace, podName), metav1.CreateOptions{})
+				egressProbePod(namespace, podName, proxy.HTTPProxy(), proxy.HTTPSProxy()),
+				metav1.CreateOptions{})
 			Expect(err).NotTo(HaveOccurred(), "creating egress probe pod")
 
 			finalPod, err := waitForPodCompletion(ctx, tc, namespace, podName)
@@ -178,10 +196,30 @@ var _ = Describe("Proxy: Egress",
 			}
 			Expect(err).NotTo(HaveOccurred(), "creating build namespace")
 
+			By("Creating the output ImageStream (a bare Build's ImageStreamTag output cannot resolve without it)")
+			imageStreamGVR := schema.GroupVersionResource{
+				Group:    "image.openshift.io",
+				Version:  "v1",
+				Resource: "imagestreams",
+			}
+			imageStream := &unstructured.Unstructured{
+				Object: map[string]any{
+					"apiVersion": "image.openshift.io/v1",
+					"kind":       "ImageStream",
+					"metadata":   map[string]any{"name": "proxy-build"},
+				},
+			}
+			_, err = tc.HCDynamicClient().Resource(imageStreamGVR).Namespace(namespace).
+				Create(ctx, imageStream, metav1.CreateOptions{})
+			Expect(err).NotTo(HaveOccurred(), "creating image stream")
+
 			By("Creating a Docker build that pulls a public base image and reaches the internet")
 			// The build exercises the full proxy path twice: the builder
 			// pulls the base image from a public registry, and the RUN step
-			// fetches external content.
+			// fetches external content. OpenShift injects the cluster-wide
+			// proxy env into build pods automatically; the base image must
+			// ship a curl that honors it (busybox wget cannot do HTTPS
+			// through an HTTP proxy — verified live).
 			buildGVR := schema.GroupVersionResource{
 				Group:    "build.openshift.io",
 				Version:  "v1",
@@ -201,8 +239,8 @@ var _ = Describe("Proxy: Egress",
 						},
 						"source": map[string]any{
 							"type": "Dockerfile",
-							"dockerfile": "FROM docker.io/library/busybox:latest\n" +
-								"RUN wget -q -O /dev/null https://api.ipify.org\n",
+							"dockerfile": "FROM quay.io/curl/curl:latest\n" +
+								"RUN curl -s --max-time 30 https://api.ipify.org > /dev/null\n",
 						},
 						"output": map[string]any{
 							"to": map[string]any{

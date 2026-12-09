@@ -201,6 +201,19 @@ if [[ "${ZERO_EGRESS_ENABLED}" == "true" ]]; then
   fi
 fi
 
+# Step 3.5: Terminate the local squid proxy instance (ENABLE_PROXY runs) before
+# the VPC teardown: a running instance blocks subnet deletion. Best effort.
+PROXY_INSTANCE_ID="${PROXY_INSTANCE_ID:-}"
+if [[ -n "${PROXY_INSTANCE_ID}" ]]; then
+  echo ""
+  echo "--- Terminating proxy instance ${PROXY_INSTANCE_ID} ---"
+  aws ec2 terminate-instances --region "${REGION}" --instance-ids "${PROXY_INSTANCE_ID}" >/dev/null 2>&1 || true
+  aws ec2 wait instance-terminated --region "${REGION}" --instance-ids "${PROXY_INSTANCE_ID}" 2>/dev/null || true
+  if [[ -n "${PROXY_SG_ID:-}" ]]; then
+    aws ec2 delete-security-group --region "${REGION}" --group-id "${PROXY_SG_ID}" 2>/dev/null || true
+  fi
+fi
+
 # Step 4: Clean up VPC CloudFormation stack
 if [[ -n "${VPC_STACK_NAME}" ]]; then
   echo ""

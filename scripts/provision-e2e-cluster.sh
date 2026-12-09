@@ -71,6 +71,16 @@ ZERO_EGRESS_ENABLED="${ZERO_EGRESS_ENABLED:-false}"
 PRIVATE="${PRIVATE:-false}"
 PRIVATE_DEFAULT_INGRESS="${PRIVATE_DEFAULT_INGRESS:-false}"
 
+# Proxy-enabled cluster (day-1 feature): set ENABLE_PROXY=true to launch a
+# squid proxy instance in the VPC and create the cluster with
+# --http-proxy/--https-proxy pointing at it (the local stand-in for the CI
+# bastion, which needs vault-issued credentials unavailable locally; squid
+# here runs without authentication, reachable only from inside the VPC).
+# Required by the Feature:Proxy specs; the env file exports FEATURE_PROXY=true
+# and BASTION_PUBLIC_ADDRESS (the proxy instance's public DNS, which the
+# egress-routing spec attributes the cluster's external address to).
+ENABLE_PROXY="${ENABLE_PROXY:-false}"
+
 # AWS payer/billing account per OCM environment
 # integration/staging: 277304166082 (osd-staging-1) or 811685182089 (osd-staging-2)
 # production: 922711891673 (rhcontrol)
@@ -787,6 +797,62 @@ fi
 if [[ "${PRIVATE_DEFAULT_INGRESS}" == "true" ]]; then
   PRIVATE_ARGS="${PRIVATE_ARGS} --default-ingress-private"
 fi
+
+# Local proxy stand-in: a squid instance in the VPC (no authentication; the CI
+# bastion's vault-issued credentials are unavailable locally). Launched before
+# cluster creation so the install itself pulls its images through the proxy.
+PROXY_INSTANCE_ID=""
+PROXY_SG_ID=""
+if [[ "${ENABLE_PROXY}" == "true" ]]; then
+  echo ""
+  echo "--- Creating squid proxy instance ---"
+  VPC_CIDR=$(aws ec2 describe-vpcs --region "${REGION}" --vpc-ids "${VPC_ID}" \
+    --query 'Vpcs[0].CidrBlock' --output text)
+  FIRST_PUBLIC_SUBNET=$(echo "${PUBLIC_SUBNET_IDS}" | cut -d',' -f1)
+  PROXY_SG_ID=$(aws ec2 create-security-group --region "${REGION}" \
+    --group-name "${CLUSTER_NAME}-proxy-sg" --description "squid proxy for ${CLUSTER_NAME}" \
+    --vpc-id "${VPC_ID}" --query 'GroupId' --output text)
+  aws ec2 authorize-security-group-ingress --region "${REGION}" --group-id "${PROXY_SG_ID}" \
+    --protocol tcp --port 3128 --cidr "${VPC_CIDR}" >/dev/null
+  PROXY_AMI=$(aws ssm get-parameters --region "${REGION}" \
+    --names /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 \
+    --query 'Parameters[0].Value' --output text)
+  PROXY_USERDATA=$(mktemp)
+  cat >"${PROXY_USERDATA}" <<EOF
+#!/bin/bash
+dnf install -y squid
+cat >/etc/squid/squid.conf <<'SQUID'
+acl localnet src ${VPC_CIDR}
+http_access allow localnet
+http_access deny all
+http_port 3128
+coredump_dir /var/spool/squid
+SQUID
+systemctl enable --now squid
+EOF
+  PROXY_INSTANCE_ID=$(aws ec2 run-instances --region "${REGION}" \
+    --image-id "${PROXY_AMI}" --instance-type t3.small \
+    --subnet-id "${FIRST_PUBLIC_SUBNET}" --security-group-ids "${PROXY_SG_ID}" \
+    --associate-public-ip-address \
+    --user-data file://"${PROXY_USERDATA}" \
+    --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=${CLUSTER_NAME}-proxy}]" \
+    --query 'Instances[0].InstanceId' --output text)
+  rm -f "${PROXY_USERDATA}"
+  echo "Waiting for proxy instance ${PROXY_INSTANCE_ID}..."
+  aws ec2 wait instance-running --region "${REGION}" --instance-ids "${PROXY_INSTANCE_ID}"
+  PROXY_PRIVATE_DNS=$(aws ec2 describe-instances --region "${REGION}" \
+    --instance-ids "${PROXY_INSTANCE_ID}" \
+    --query 'Reservations[0].Instances[0].PrivateDnsName' --output text)
+  BASTION_PUBLIC_ADDRESS=$(aws ec2 describe-instances --region "${REGION}" \
+    --instance-ids "${PROXY_INSTANCE_ID}" \
+    --query 'Reservations[0].Instances[0].PublicDnsName' --output text)
+  echo "Proxy: ${PROXY_PRIVATE_DNS}:3128 (public: ${BASTION_PUBLIC_ADDRESS})"
+  # Give squid time to install and start before the cluster install pulls through it.
+  echo "Waiting 90s for squid to start..."
+  sleep 90
+  PRIVATE_ARGS="${PRIVATE_ARGS} --http-proxy http://${PROXY_PRIVATE_DNS}:3128 --https-proxy http://${PROXY_PRIVATE_DNS}:3128"
+fi
+
 rosa create cluster \
   --cluster-name "${CLUSTER_NAME}" \
   --hosted-cp \
@@ -864,6 +930,11 @@ export FEATURE_ZERO_EGRESS=${ZERO_EGRESS_ENABLED}
 export PRIVATE=${PRIVATE}
 export PRIVATE_DEFAULT_INGRESS=${PRIVATE_DEFAULT_INGRESS}
 export FEATURE_PRIVATE=${PRIVATE}
+export ENABLE_PROXY=${ENABLE_PROXY}
+export FEATURE_PROXY=${ENABLE_PROXY}
+export PROXY_INSTANCE_ID=${PROXY_INSTANCE_ID}
+export PROXY_SG_ID=${PROXY_SG_ID}
+export BASTION_PUBLIC_ADDRESS=${BASTION_PUBLIC_ADDRESS}
 EOF
 
 echo ""
