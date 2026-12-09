@@ -211,6 +211,14 @@ def parse_builds(html: str) -> list[dict]:
             "completed": started + dt.timedelta(seconds=duration_s),
             "url": PROW_BASE + b.get("SpyglassLink", "") if b.get("SpyglassLink") else "",
         })
+    if raw and not builds:
+        # Non-empty raw history where nothing parsed is a parsing failure,
+        # not a quiet job: report it (raise -> fetch_error, with the
+        # zero-builds probe then deciding never_ran vs real failure) rather
+        # than a confident "no runs" over real history the page did contain.
+        raise ValueError(
+            f"allBuilds held {len(raw)} builds but none parsed "
+            f"(unparseable Started timestamps?)")
     return builds
 
 
@@ -439,7 +447,12 @@ def main(argv=None) -> int:
     }
     payload = json.dumps(doc, indent=1)
     if args.out:
-        Path(args.out).write_text(payload + "\n", encoding="utf-8")
+        # mkdir before write: a fresh workspace's --out parent (e.g.
+        # /workspace/.work) may not exist, and losing the sweep's output to
+        # FileNotFoundError at the last moment wastes the whole run.
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(payload + "\n", encoding="utf-8")
         log(f"wrote {args.out}")
     else:
         print(payload)

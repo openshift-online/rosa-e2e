@@ -89,6 +89,22 @@ class ParseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ch.parse_builds("<html>no data here</html>")
 
+    def test_all_builds_unparseable_is_an_error(self):
+        # Real history where nothing parses is a parsing failure, not a
+        # quiet job: raising prevents a confident "no runs" (complete 0/0
+        # windows) over history the page did contain.
+        html = ('<script>var allBuilds = [{"ID":"1","Started":"garbage",'
+                '"Result":"SUCCESS","Duration":1000000000},'
+                '{"ID":"2","Started":"","Result":"SUCCESS",'
+                '"Duration":1000000000}];</script>')
+        with self.assertRaises(ValueError):
+            ch.parse_builds(html)
+
+    def test_empty_allbuilds_is_still_quiet(self):
+        # An empty allBuilds array is a legitimately quiet page (exhausted
+        # source): no raise, so windows complete with zero builds.
+        self.assertEqual(ch.parse_builds(page([], None)), [])
+
     def test_older_link(self):
         self.assertIsNone(ch.older_link(page([], None)))
         link = ch.older_link(page([], "42"))
@@ -297,6 +313,25 @@ class CollectJobTests(unittest.TestCase):
                          ["current"]["pass"], 0)
         self.assertTrue(doc["jobs"]["periodic-ci-rosa-e2e-fixture-quiet"]
                         ["current"]["complete"])
+
+    def test_out_parent_created_when_missing(self):
+        # A fresh workspace's --out parent (e.g. /workspace/.work) may not
+        # exist: main() must create it, not lose the sweep's output to
+        # FileNotFoundError after the last request already finished.
+        import make_fixtures
+        tmp = Path(tempfile.mkdtemp())
+        make_fixtures.main(["--out", str(tmp)])
+        missing_parent = tmp / "a" / "b" / "does-not-exist"
+        out = missing_parent / "out.json"
+        rc = ch.main([
+            "--registry", str(tmp / "mini-registry.yaml"),
+            "--fixture-dir", str(tmp / "prow-pages"),
+            "--now", NOW.isoformat(), "--out", str(out),
+        ])
+        self.assertEqual(rc, 0)
+        doc = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(doc["jobs_total"],
+                         doc["jobs_ok"] + doc["jobs_error"])
 
 
 class RegistryTests(unittest.TestCase):
