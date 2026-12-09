@@ -803,17 +803,40 @@ fi
 # cluster creation so the install itself pulls its images through the proxy.
 PROXY_INSTANCE_ID=""
 PROXY_SG_ID=""
+BASTION_PUBLIC_ADDRESS=""
 if [[ "${ENABLE_PROXY}" == "true" ]]; then
   echo ""
   echo "--- Creating squid proxy instance ---"
+  # If the script exits before the env file is written (set -e on any later
+  # step), the proxy instance and its security group would leak: the
+  # deprovision script only knows them from the env file. Remove them on
+  # failure; once the env file exists the deprovision flow owns them.
+  cleanup_proxy_on_failure() {
+    if [[ ! -f "${SHARED_DIR:-/tmp}/rosa-e2e-cluster.env" ]]; then
+      if [[ -n "${PROXY_INSTANCE_ID:-}" ]]; then
+        echo "removing proxy instance ${PROXY_INSTANCE_ID} (provision did not complete)" >&2
+        aws ec2 terminate-instances --region "${REGION}" --instance-ids "${PROXY_INSTANCE_ID}" >/dev/null 2>&1 || true
+      fi
+      if [[ -n "${PROXY_SG_ID:-}" ]]; then
+        aws ec2 delete-security-group --region "${REGION}" --group-id "${PROXY_SG_ID}" >/dev/null 2>&1 || true
+      fi
+    fi
+  }
+  trap cleanup_proxy_on_failure EXIT
   VPC_CIDR=$(aws ec2 describe-vpcs --region "${REGION}" --vpc-ids "${VPC_ID}" \
     --query 'Vpcs[0].CidrBlock' --output text)
   FIRST_PUBLIC_SUBNET=$(echo "${PUBLIC_SUBNET_IDS}" | cut -d',' -f1)
-  PROXY_SG_ID=$(aws ec2 create-security-group --region "${REGION}" \
-    --group-name "${CLUSTER_NAME}-proxy-sg" --description "squid proxy for ${CLUSTER_NAME}" \
-    --vpc-id "${VPC_ID}" --query 'GroupId' --output text)
-  aws ec2 authorize-security-group-ingress --region "${REGION}" --group-id "${PROXY_SG_ID}" \
-    --protocol tcp --port 3128 --cidr "${VPC_CIDR}" >/dev/null
+  # A retry after a failed run may find the security group already exists.
+  PROXY_SG_ID=$(aws ec2 describe-security-groups --region "${REGION}" \
+    --filters Name=group-name,Values="${CLUSTER_NAME}-proxy-sg" Name=vpc-id,Values="${VPC_ID}" \
+    --query 'SecurityGroups[0].GroupId' --output text)
+  if [[ -z "${PROXY_SG_ID}" || "${PROXY_SG_ID}" == "None" ]]; then
+    PROXY_SG_ID=$(aws ec2 create-security-group --region "${REGION}" \
+      --group-name "${CLUSTER_NAME}-proxy-sg" --description "squid proxy for ${CLUSTER_NAME}" \
+      --vpc-id "${VPC_ID}" --query 'GroupId' --output text)
+    aws ec2 authorize-security-group-ingress --region "${REGION}" --group-id "${PROXY_SG_ID}" \
+      --protocol tcp --port 3128 --cidr "${VPC_CIDR}" >/dev/null
+  fi
   PROXY_AMI=$(aws ssm get-parameters --region "${REGION}" \
     --names /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 \
     --query 'Parameters[0].Value' --output text)

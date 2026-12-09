@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/url"
 	"os"
@@ -128,7 +129,9 @@ var _ = Describe("Proxy: Egress",
 			if bastion == "" {
 				Skip("BASTION_PUBLIC_ADDRESS not set — cannot attribute the egress address to the bastion")
 			}
-			bastionIPs, err := net.LookupHost(bastion)
+			resolveCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			bastionIPs, err := net.DefaultResolver.LookupHost(resolveCtx, bastion)
+			cancel()
 			Expect(err).NotTo(HaveOccurred(), "resolving the bastion address %s", bastion)
 			GinkgoWriter.Printf("bastion %s resolves to %v\n", bastion, bastionIPs)
 
@@ -240,7 +243,7 @@ var _ = Describe("Proxy: Egress",
 						"source": map[string]any{
 							"type": "Dockerfile",
 							"dockerfile": "FROM quay.io/curl/curl:latest\n" +
-								"RUN curl -s --max-time 30 https://api.ipify.org > /dev/null\n",
+								"RUN curl -s --fail --show-error --max-time 30 https://api.ipify.org > /dev/null\n",
 						},
 						"output": map[string]any{
 							"to": map[string]any{
@@ -262,7 +265,17 @@ var _ = Describe("Proxy: Egress",
 				if err != nil {
 					return "", err
 				}
-				phase, _, _ := unstructured.NestedString(b.Object, "status", "phase")
+				phase, found, err := unstructured.NestedString(b.Object, "status", "phase")
+				if err != nil {
+					return "", fmt.Errorf("decoding build status.phase: %w", err)
+				}
+				if !found {
+					return "", nil
+				}
+				switch phase {
+				case "Failed", "Error", "Cancelled":
+					return "", fmt.Errorf("build ended in phase %s", phase)
+				}
 				return phase, nil
 			}).WithTimeout(8*time.Minute).WithPolling(15*time.Second).Should(Equal("Complete"),
 				"the build must pull its public base image and fetch external content through the proxy")

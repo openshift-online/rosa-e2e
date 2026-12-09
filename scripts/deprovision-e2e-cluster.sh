@@ -202,17 +202,26 @@ if [[ "${ZERO_EGRESS_ENABLED}" == "true" ]]; then
 fi
 
 # Step 3.5: Terminate the local squid proxy instance (ENABLE_PROXY runs) before
-# the VPC teardown: a running instance blocks subnet deletion. Best effort.
+# the VPC teardown: a running instance blocks subnet deletion. On failure the
+# env file is kept (the proxy IDs live there) so a retry can remove it after
+# the cluster is gone.
 PROXY_INSTANCE_ID="${PROXY_INSTANCE_ID:-}"
 if [[ -n "${PROXY_INSTANCE_ID}" ]]; then
   echo ""
   echo "--- Terminating proxy instance ${PROXY_INSTANCE_ID} ---"
-  aws ec2 terminate-instances --region "${REGION}" --instance-ids "${PROXY_INSTANCE_ID}" >/dev/null 2>&1 || true
-  aws ec2 wait instance-terminated --region "${REGION}" --instance-ids "${PROXY_INSTANCE_ID}" 2>/dev/null || true
+  if ! aws ec2 terminate-instances --region "${REGION}" --instance-ids "${PROXY_INSTANCE_ID}" >/dev/null 2>&1; then
+    echo "WARNING: failed to terminate proxy instance ${PROXY_INSTANCE_ID}"
+    PROXY_CLEANUP_INCOMPLETE=true
+  fi
+  if ! aws ec2 wait instance-terminated --region "${REGION}" --instance-ids "${PROXY_INSTANCE_ID}" 2>/dev/null; then
+    echo "WARNING: proxy instance ${PROXY_INSTANCE_ID} did not reach terminated in time"
+    PROXY_CLEANUP_INCOMPLETE=true
+  fi
   if [[ -n "${PROXY_SG_ID:-}" ]]; then
     aws ec2 delete-security-group --region "${REGION}" --group-id "${PROXY_SG_ID}" 2>/dev/null || true
   fi
 fi
+PROXY_CLEANUP_INCOMPLETE="${PROXY_CLEANUP_INCOMPLETE:-false}"
 
 # Step 4: Clean up VPC CloudFormation stack
 if [[ -n "${VPC_STACK_NAME}" ]]; then
@@ -414,11 +423,10 @@ if [[ "${SHARED_VPC_ENABLED}" == "true" ]]; then
   fi
 fi
 
-# Clean up env file — unless log forwarding cleanup did not complete: the
-# LOG_FORWARDER_* entries it holds (names, region, ownership, forwarder ID) are what
-# a retry needs.
-if [[ "${LOG_FORWARDING_CLEANUP_INCOMPLETE:-false}" == "true" ]]; then
-  echo "WARNING: keeping ${ENV_FILE} — log forwarding cleanup did not complete; its LOG_FORWARDER_* entries retain what needs a retry"
+# Clean up env file — unless log forwarding or proxy cleanup did not complete:
+# the LOG_FORWARDER_* / PROXY_* entries it holds are what a retry needs.
+if [[ "${LOG_FORWARDING_CLEANUP_INCOMPLETE:-false}" == "true" || "${PROXY_CLEANUP_INCOMPLETE:-false}" == "true" ]]; then
+  echo "WARNING: keeping ${ENV_FILE} — cleanup did not complete; its LOG_FORWARDER_* / PROXY_* entries retain what needs a retry"
 else
   rm -f "${ENV_FILE}"
 fi
