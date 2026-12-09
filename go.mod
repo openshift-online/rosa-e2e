@@ -7,8 +7,8 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.33.26
 	github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.65.15
 	github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs v1.92.5
-	github.com/aws/aws-sdk-go-v2/service/ec2 v1.350.2
-	github.com/aws/aws-sdk-go-v2/service/iam v1.68.2
+	github.com/aws/aws-sdk-go-v2/service/ec2 v1.352.0
+	github.com/aws/aws-sdk-go-v2/service/iam v1.69.0
 	github.com/aws/aws-sdk-go-v2/service/kms v1.63.3
 	github.com/aws/aws-sdk-go-v2/service/route53 v1.73.3
 	github.com/onsi/ginkgo/v2 v2.34.0
