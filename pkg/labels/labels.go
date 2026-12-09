@@ -52,6 +52,7 @@ var (
 	ZeroEgress    = ginkgo.Label("Feature:ZeroEgress")
 	LogForwarding = ginkgo.Label("Feature:LogForwarding")
 	PrivateLink   = ginkgo.Label("Feature:PrivateLink")
+	Proxy         = ginkgo.Label("Feature:Proxy")
 )
 
 // Test area categories
