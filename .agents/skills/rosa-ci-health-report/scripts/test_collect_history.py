@@ -250,6 +250,54 @@ class CollectJobTests(unittest.TestCase):
             with self.assertRaises(Exception):
                 self.collect("no-such-job", tmp)
 
+    def test_zero_builds_marker_confirms_never_ran(self):
+        # A failed history page plus a zero-build proof (the fixture-mode
+        # marker standing in for an empty GCS prefix listing) yields a
+        # never_ran result with complete empty windows, not a fetch_error:
+        # one never-run job must not blank an otherwise-green category.
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            source = ch.PageSource(tmp, timeout=5)
+            self.assertIsNone(source.confirms_zero_builds("some-job"))
+            (tmp / "zero-builds.some-job.txt").write_text("", encoding="utf-8")
+            self.assertTrue(source.confirms_zero_builds("some-job"))
+            # job with builds elsewhere: no marker -> no proof -> fetch_error
+            self.assertIsNone(source.confirms_zero_builds("other-job"))
+
+    def test_main_never_ran_not_an_error(self):
+        # End to end: a registry job whose fixture is missing but which
+        # carries the zero-builds marker is never_ran with complete 0/0
+        # windows, and jobs_ok counts it as collected.
+        import make_fixtures
+        tmp = Path(tempfile.mkdtemp())
+        make_fixtures.main(["--out", str(tmp)])
+        fd = tmp / "prow-pages"
+        reg = tmp / "jobs.json"
+        reg.write_text(json.dumps(["periodic-ci-never-ran",
+                                   "periodic-ci-rosa-e2e-fixture-quiet"]),
+                       encoding="utf-8")
+        (fd / "zero-builds.periodic-ci-never-ran.txt").write_text(
+            "", encoding="utf-8")
+        out = tmp / "out.json"
+        rc = ch.main(["--registry", str(reg), "--fixture-dir", str(fd),
+                      "--now", NOW.isoformat(), "--out", str(out)])
+        self.assertEqual(rc, 0)
+        doc = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(doc["jobs_total"], 2)
+        self.assertEqual(doc["jobs_ok"], 2)  # never_ran is not an error
+        self.assertEqual(doc["jobs_never_ran"], 1)
+        self.assertEqual(doc["jobs_error"], 0)
+        nr = doc["jobs"]["periodic-ci-never-ran"]
+        self.assertTrue(nr["never_ran"])
+        self.assertIsNone(nr["error"])
+        self.assertTrue(nr["current"]["complete"])
+        self.assertEqual(nr["current"]["pass"], 0)
+        # still collected normally alongside the never-ran job
+        self.assertEqual(doc["jobs"]["periodic-ci-rosa-e2e-fixture-quiet"]
+                         ["current"]["pass"], 0)
+        self.assertTrue(doc["jobs"]["periodic-ci-rosa-e2e-fixture-quiet"]
+                        ["current"]["complete"])
+
 
 class RegistryTests(unittest.TestCase):
     def test_json_job_list(self):

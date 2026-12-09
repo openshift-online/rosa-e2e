@@ -38,6 +38,15 @@ from pathlib import Path
 
 PROW_BASE = "https://prow.ci.openshift.org"
 JOB_HISTORY_URL = PROW_BASE + "/job-history/gs/test-platform-results/logs/{job}"
+
+# The public GCS bucket backing Prow results. Listing a job's prefix is the
+# zero-build proof: when a job's history page fails, an empty listing for that
+# job's build prefix demonstrates the job has zero completed builds (a Prow
+# job's history page 500s rather than rendering an empty page for a job that
+# never ran).
+GCS_LIST_URL = ("https://storage.googleapis.com/"
+                "test-platform-results-public?list-type=2"
+                "&prefix=logs/{job}/&delimiter=/&max-keys=25")
 DEFAULT_REGISTRY = (
     "https://raw.githubusercontent.com/openshift-online/rosa-e2e/main"
     "/configs/generated/ci-status-jobs.yaml"
@@ -142,6 +151,29 @@ class PageSource:
                 if attempt < self.retries:
                     time.sleep(2 * (attempt + 1))
         raise RuntimeError(f"fetch failed for {url}: {last_exc}")
+
+    def confirms_zero_builds(self, job: str) -> bool | None:
+        """Zero-build proof for a job whose history page failed.
+
+        Returns True when the job provably has no completed builds, False
+        when builds exist (the history-page failure was transient or a
+        parsing problem), None when no proof either way.
+
+        Network mode lists the job's build prefix in the public results
+        bucket: an empty listing proves zero builds. Fixture mode reads a
+        ``zero-builds.<job>.txt`` marker fixture, so offline tests can
+        exercise both the confirmed and unconfirmed paths.
+        """
+        if self.fixture_dir is not None:
+            marker = self.fixture_dir / f"zero-builds.{job}.txt"
+            return True if marker.is_file() else None
+        try:
+            doc = _fetch(GCS_LIST_URL.format(job=job), self.timeout)["body"]
+        except Exception:  # noqa: BLE001 - probe failure means no proof
+            return None
+        if "<CommonPrefixes>" in doc or "<Contents>" in doc:
+            return False
+        return True
 
 
 def _fixture_name(url: str) -> str:
@@ -360,19 +392,38 @@ def main(argv=None) -> int:
     source = PageSource(args.fixture_dir, args.timeout)
     results = {}
     errors = 0
+    never_ran = 0
     for i, job in enumerate(selected, 1):
         try:
             results[job] = collect_job(job, source, now, args.max_pages)
         except Exception as exc:  # noqa: BLE001 - every failure is a marker
-            errors += 1
-            results[job] = {
-                "current": None, "previous": None,
-                "consecutive_failures": 0, "streak_start": None,
-                "last_failure": None, "failed_runs_current": [],
-                "error": f"fetch_error: {exc}",
-            }
+            # A failed history page is not always an unknown: when the job's
+            # build prefix in the results bucket is provably empty, the job
+            # has zero completed builds — a complete-empty window for both
+            # windows, not a fetch error. One never-run job can then no
+            # longer blank an otherwise-green category.
+            if source.confirms_zero_builds(job) is True:
+                never_ran += 1
+                results[job] = {
+                    "current": {"pass": 0, "fail": 0, "other_terminal": 0,
+                                "complete": True},
+                    "previous": {"pass": 0, "fail": 0, "other_terminal": 0,
+                                 "complete": True},
+                    "consecutive_failures": 0, "streak_start": None,
+                    "last_failure": None, "failed_runs_current": [],
+                    "error": None, "never_ran": True,
+                }
+            else:
+                errors += 1
+                results[job] = {
+                    "current": None, "previous": None,
+                    "consecutive_failures": 0, "streak_start": None,
+                    "last_failure": None, "failed_runs_current": [],
+                    "error": f"fetch_error: {exc}",
+                }
         if i % 25 == 0 or i == len(selected):
-            log(f"{i}/{len(selected)} jobs collected ({errors} errors)")
+            log(f"{i}/{len(selected)} jobs collected "
+                f"({errors} errors, {never_ran} never ran)")
 
     doc = {
         "generated_at": iso_z(dt.datetime.now(dt.timezone.utc)),
@@ -383,6 +434,7 @@ def main(argv=None) -> int:
         "jobs_total": len(selected),
         "jobs_ok": len(selected) - errors,
         "jobs_error": errors,
+        "jobs_never_ran": never_ran,
         "jobs": results,
     }
     payload = json.dumps(doc, indent=1)
