@@ -38,8 +38,9 @@ set of pods to match is unknown.
 The snapshot contains the capture time; per HostedCluster condition its type, status, reason
 and last probe and transition times; the `openshift-apiserver` Deployment's desired, current,
 ready, available, updated and unavailable replica counts and, per Deployment condition, its
-type, status, reason and last update and transition times; per selected pod its phase and the
-aggregate container count, ready container count and restart count; and, per event class, the
+type, status, reason and last update and transition times; per selected pod its phase, the
+number of containers it declares and the aggregate ready container and restart counts of the
+containers it has reported a status for; and, per event class, the
 type, reason, summed count and first and last observed times of the events of the Deployment,
 its own ReplicaSets and its pods.
 

@@ -57,10 +57,23 @@ func hcDiagnosticsTime(t *testing.T, value string) metav1.Time {
 	return metav1.NewTime(parsed)
 }
 
+// hcDiagnosticsPod builds a pod that declares exactly the containers it reports a status for,
+// which is the shape of a pod whose kubelet has already reported on everything it runs.
 func hcDiagnosticsPod(name, phase string, containers ...corev1.ContainerStatus) *corev1.Pod {
+	return hcDiagnosticsPodWithSpec(name, phase, len(containers), containers...)
+}
+
+// hcDiagnosticsPodWithSpec builds a pod whose spec declares configured containers while its status
+// reports only the given ones. A pod that has not started yet declares its containers and reports
+// no status for any of them, so the two counts are independent.
+func hcDiagnosticsPodWithSpec(name, phase string, configured int, containers ...corev1.ContainerStatus) *corev1.Pod {
+	spec := corev1.PodSpec{NodeName: hcDiagnosticsNodeName}
+	for index := range configured {
+		spec.Containers = append(spec.Containers, corev1.Container{Name: hcDiagnosticsContainerName(index), Image: hcDiagnosticsSensitive})
+	}
 	return &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: hcDiagnosticsNamespace, UID: types.UID(hcDiagnosticsPodUID), Labels: hcDiagnosticsSelector},
-		Spec:       corev1.PodSpec{NodeName: hcDiagnosticsNodeName},
+		Spec:       spec,
 		Status: corev1.PodStatus{
 			Phase: corev1.PodPhase(phase), Reason: hcDiagnosticsSensitive, Message: hcDiagnosticsSensitive,
 			PodIP: hcDiagnosticsPodIP, HostIP: hcDiagnosticsHostIP,
@@ -68,6 +81,16 @@ func hcDiagnosticsPod(name, phase string, containers ...corev1.ContainerStatus) 
 			ContainerStatuses: containers,
 		},
 	}
+}
+
+// hcDiagnosticsContainerName names the containers a control plane openshift-apiserver pod runs,
+// so the fixture pods declare a realistic spec.
+func hcDiagnosticsContainerName(index int) string {
+	names := []string{hcDiagnosticsComponent, "audit-logs"}
+	if index < len(names) {
+		return names[index]
+	}
+	return fmt.Sprintf("%s-%d", hcDiagnosticsComponent, index)
 }
 
 func hcDiagnosticsContainer(ready bool, restarts int32) corev1.ContainerStatus {
@@ -140,6 +163,9 @@ func hcDiagnosticsFixture(t *testing.T) (*fake.Clientset, *dynamicfake.FakeDynam
 		deployment, replicaSet, unownedReplicaSet, otherPod,
 		hcDiagnosticsPod(hcDiagnosticsPodName, string(corev1.PodRunning), hcDiagnosticsContainer(true, 4), hcDiagnosticsContainer(false, 1)),
 		hcDiagnosticsPod("openshift-apiserver-6d9bf9f8c4-pendingpod", string(corev1.PodPending), hcDiagnosticsContainer(false, 0)),
+		// A pod still waiting to be scheduled declares its two containers and reports no status
+		// for either of them.
+		hcDiagnosticsPodWithSpec("openshift-apiserver-6d9bf9f8c4-unstartedpod", string(corev1.PodPending), 2),
 		hcDiagnosticsPod("openshift-apiserver-6d9bf9f8c4-readypod", string(corev1.PodRunning), hcDiagnosticsContainer(true, 0), hcDiagnosticsContainer(true, 0)),
 		hcDiagnosticsPod("openshift-apiserver-6d9bf9f8c4-oddpod", hcDiagnosticsSensitive, hcDiagnosticsContainer(false, 0)),
 		hcDiagnosticsEvent(t, "e1", "Deployment", hcDiagnosticsComponent, corev1.EventTypeNormal, "ScalingReplicaSet", 1, "2026-05-04T10:00:00Z", "2026-05-04T10:00:00Z"),
@@ -232,6 +258,7 @@ func TestHostedClusterFailureDiagnosticsReportsRequestedFields(t *testing.T) {
 
 	wantPods := []hcDiagnosticPod{
 		{Phase: "Pending", ContainersTotal: 1, ContainersReady: 0, Restarts: 0},
+		{Phase: "Pending", ContainersTotal: 2, ContainersReady: 0, Restarts: 0},
 		{Phase: "Running", ContainersTotal: 2, ContainersReady: 1, Restarts: 5},
 		{Phase: "Running", ContainersTotal: 2, ContainersReady: 2, Restarts: 0},
 		{Phase: diagnosticUnavailable, ContainersTotal: 1, ContainersReady: 0, Restarts: 0},
@@ -249,6 +276,28 @@ func TestHostedClusterFailureDiagnosticsReportsRequestedFields(t *testing.T) {
 	}
 	if got := snapshot.ComponentEvents; !slices.Equal(got, wantEvents) {
 		t.Fatalf("component events are %+v, want %+v", got, wantEvents)
+	}
+}
+
+// TestHostedClusterFailureDiagnosticsCountsConfiguredContainers pins the readiness denominator to
+// the containers a pod declares rather than to the container statuses it has reported. Counting
+// statuses described a pending pod waiting for two containers as 0 containers total, which reads
+// as a healthy pod with nothing left to start.
+func TestHostedClusterFailureDiagnosticsCountsConfiguredContainers(t *testing.T) {
+	client, dynamicClient := hcDiagnosticsFixture(t)
+	output := DescribeHostedClusterFailure(context.Background(), client, dynamicClient, hcDiagnosticsFixtureNamespaces)
+	snapshot := decodeHostedClusterDiagnostics(t, output)
+	assertReadStatus(t, snapshot, map[string]string{"componentPods": "complete"})
+
+	unstarted := hcDiagnosticPod{Phase: string(corev1.PodPending), ContainersTotal: 2, ContainersReady: 0, Restarts: 0}
+	if !slices.Contains(snapshot.ComponentPods, unstarted) {
+		t.Fatalf("component pods are %+v, want the pod configured with two containers and no reported status as %+v", snapshot.ComponentPods, unstarted)
+	}
+	// Readiness and restarts keep coming from the reported statuses, so a fully reported pod
+	// carries the same counts it did before.
+	reported := hcDiagnosticPod{Phase: string(corev1.PodRunning), ContainersTotal: 2, ContainersReady: 1, Restarts: 5}
+	if !slices.Contains(snapshot.ComponentPods, reported) {
+		t.Fatalf("component pods are %+v, want the fully reported pod as %+v", snapshot.ComponentPods, reported)
 	}
 }
 

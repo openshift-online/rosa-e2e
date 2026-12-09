@@ -433,10 +433,17 @@ func (snapshot *hostedClusterDiagnostics) collectComponentPods(read diagnosticRe
 		for _, pod := range list.Items[:min(len(list.Items), diagnosticLimit)] {
 			names[pod.Name] = true
 			item := hcDiagnosticPod{Phase: diagnosticPodPhase(pod.Status.Phase)}
+			// The denominator is the number of containers the pod declares, not the number the
+			// kubelet has reported on. A pending pod, which is the shape this snapshot most often
+			// has to explain, carries its containers in the spec while its status is still empty,
+			// and counting statuses would report it as 0/0 ready. It is a count of a field of the
+			// pod rather than a list this snapshot reads, so it is reported in full. Readiness and
+			// restarts stay with what was actually reported, under the bound below, so a fully
+			// reported pod keeps its counts.
+			item.ContainersTotal = int32(len(pod.Spec.Containers))
 			statuses := pod.Status.ContainerStatuses
 			truncated = truncated || len(statuses) > diagnosticLimit
 			for _, container := range statuses[:min(len(statuses), diagnosticLimit)] {
-				item.ContainersTotal++
 				if container.Ready {
 					item.ContainersReady++
 				}
