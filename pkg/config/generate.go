@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"fmt"
+	"sort"
 
 	"gopkg.in/yaml.v3"
 )
@@ -21,13 +22,15 @@ func ResolveSnapshot(lean *LeanCIStatusConfig, snap *OrgSnapshot) (*CIStatusConf
 		if lc.Team == "" {
 			return nil, fmt.Errorf("category[%d] %s: missing team", i, lc.ID)
 		}
-		jt, ok := teams[lc.Team]
+		cacheKey := lc.Team + "/" + lc.Pod
+		jt, ok := teams[cacheKey]
 		if !ok {
-			jt, ok = resolveTeam(lean, snap, lc.Team)
-			if !ok {
-				return nil, fmt.Errorf("category %s: team %q not in org snapshot or stopgaps (run `make configs-snapshot` if the org repo changed)", lc.ID, lc.Team)
+			var err error
+			jt, err = resolveTeam(lean, snap, lc.Team, lc.Pod)
+			if err != nil {
+				return nil, fmt.Errorf("category %s: %w", lc.ID, err)
 			}
-			teams[lc.Team] = jt
+			teams[cacheKey] = jt
 		}
 
 		resolved := *jt
@@ -62,23 +65,51 @@ func ResolveSnapshot(lean *LeanCIStatusConfig, snap *OrgSnapshot) (*CIStatusConf
 	return cfg, nil
 }
 
-func resolveTeam(lean *LeanCIStatusConfig, snap *OrgSnapshot, name string) (*JiraTeam, bool) {
+// resolveTeam resolves a lean `team:` (+ optional `pod:`) reference to team
+// identity. Stopgaps shadow org teams of the same name until deleted. With a
+// pod selector, the pod's Jira team provides ID and name while the team file
+// provides the slack channel (single-file teams carry no per-pod channels).
+func resolveTeam(lean *LeanCIStatusConfig, snap *OrgSnapshot, name, pod string) (*JiraTeam, error) {
 	if s, ok := lean.Stopgaps[name]; ok {
+		if pod != "" {
+			return nil, fmt.Errorf("stopgap %q carries no pods (delete the stopgap and reference the org pod directly)", name)
+		}
 		return &JiraTeam{
 			ID:           s.JiraTeamID,
 			Name:         s.DisplayName,
 			SlackChannel: s.SlackChannel,
 			SlackAlias:   s.SlackAlias,
-		}, true
+		}, nil
 	}
-	if t, ok := snap.Teams[name]; ok {
+	t, ok := snap.Teams[name]
+	if !ok {
+		return nil, fmt.Errorf("team %q not in org snapshot or stopgaps (run `make configs-snapshot` if the org repo changed)", name)
+	}
+	if pod != "" {
+		p, ok := t.Pods[pod]
+		if !ok {
+			return nil, fmt.Errorf("team %q has no pod %q (pods: %v; run `make configs-snapshot` if the org repo changed)", name, pod, sortedKeys(t.Pods))
+		}
 		return &JiraTeam{
-			ID:           t.JiraTeamID,
-			Name:         t.DisplayName,
+			ID:           p.JiraTeamID,
+			Name:         p.DisplayName,
 			SlackChannel: t.SlackChannel,
-		}, true
+		}, nil
 	}
-	return nil, false
+	return &JiraTeam{
+		ID:           t.JiraTeamID,
+		Name:         t.DisplayName,
+		SlackChannel: t.SlackChannel,
+	}, nil
+}
+
+func sortedKeys(m map[string]OrgPod) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // MarshalCIStatus renders a resolved registry deterministically. Both

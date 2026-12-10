@@ -35,13 +35,17 @@ type StopgapTeam struct {
 }
 
 type LeanStatusCategory struct {
-	ID           string          `yaml:"id"`
-	Name         string          `yaml:"name"`
-	Scope        string          `yaml:"scope,omitempty"`
-	Components   []string        `yaml:"components,omitempty"`
-	ProwFilter   string          `yaml:"prow_filter"`
-	Gating       *bool           `yaml:"gating"`
-	Team         string          `yaml:"team"`
+	ID         string   `yaml:"id"`
+	Name       string   `yaml:"name"`
+	Scope      string   `yaml:"scope,omitempty"`
+	Components []string `yaml:"components,omitempty"`
+	ProwFilter string   `yaml:"prow_filter"`
+	Gating     *bool    `yaml:"gating"`
+	Team       string   `yaml:"team"`
+	// Pod selects one Jira Team resource inside the team file (see
+	// OrgTeam.Pods) for teams that carry several, e.g. the post-reorg
+	// one-file-per-team files. Empty means the team's own board.
+	Pod          string          `yaml:"pod,omitempty"`
 	SlackChannel string          `yaml:"slack_channel,omitempty"`
 	SlackAlias   string          `yaml:"slack_alias,omitempty"`
 	Labels       []string        `yaml:"labels,omitempty"`

@@ -22,7 +22,7 @@ categories:
     gating: true
     team:
       id: 97412673-7d28-430b-bdee-ce3d1eb702b2
-      name: ROSA CI
+      name: '[ROSA] Release Assurance'
       slack_channel: wg-rosa-cicd
       slack_alias: rosa-release-assurance-team
     labels:
@@ -101,7 +101,7 @@ categories:
     gating: false
     team:
       id: 97412673-7d28-430b-bdee-ce3d1eb702b2
-      name: ROSA CI
+      name: '[ROSA] Release Assurance'
       slack_channel: wg-rosa-cicd
       slack_alias: rosa-release-assurance-team
     jobs:
@@ -127,7 +127,7 @@ categories:
     gating: false
     team:
       id: 97412673-7d28-430b-bdee-ce3d1eb702b2
-      name: ROSA CI
+      name: '[ROSA] Release Assurance'
       slack_channel: wg-rosa-cicd
       slack_alias: rosa-release-assurance-team
     labels:
@@ -189,7 +189,7 @@ categories:
     gating: false
     team:
       id: 97412673-7d28-430b-bdee-ce3d1eb702b2
-      name: ROSA CI
+      name: '[ROSA] Release Assurance'
       slack_channel: wg-rosa-cicd
       slack_alias: rosa-release-assurance-team
     labels:
@@ -215,9 +215,8 @@ categories:
     gating: true
     team:
       id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
-      name: ROSA Cluster Service Focaccia
-      slack_channel: rosa-coffee-focaccia
-      slack_alias: team-rosa-coffee
+      name: '[ROSA] Focaccia'
+      slack_channel: team-rosa-services
     labels:
       - ci-failure
       - ocm-fvt
@@ -306,9 +305,8 @@ categories:
     gating: false
     team:
       id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
-      name: ROSA Cluster Service Focaccia
-      slack_channel: rosa-coffee-focaccia
-      slack_alias: team-rosa-coffee
+      name: '[ROSA] Focaccia'
+      slack_channel: team-rosa-services
     labels:
       - ci-failure
       - ocm-fvt
@@ -344,9 +342,8 @@ categories:
     gating: false
     team:
       id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
-      name: ROSA Cluster Service Focaccia
-      slack_channel: rosa-coffee-focaccia
-      slack_alias: team-rosa-coffee
+      name: '[ROSA] Focaccia'
+      slack_channel: team-rosa-services
     labels:
       - ci-failure
       - ocm-fvt
@@ -363,9 +360,8 @@ categories:
     gating: true
     team:
       id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
-      name: ROSA Cluster Service Focaccia
-      slack_channel: rosa-coffee-focaccia
-      slack_alias: team-rosa-coffee
+      name: '[ROSA] Focaccia'
+      slack_channel: team-rosa-services
     labels:
       - ci-failure
       - ocm-fvt
@@ -415,9 +411,8 @@ categories:
     gating: false
     team:
       id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
-      name: ROSA Cluster Service Focaccia
-      slack_channel: rosa-coffee-focaccia
-      slack_alias: team-rosa-coffee
+      name: '[ROSA] Focaccia'
+      slack_channel: team-rosa-services
     labels:
       - ci-failure
       - ocm-fvt
@@ -441,9 +436,8 @@ categories:
     gating: false
     team:
       id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
-      name: ROSA Cluster Service Focaccia
-      slack_channel: rosa-coffee-focaccia
-      slack_alias: team-rosa-coffee
+      name: '[ROSA] Focaccia'
+      slack_channel: team-rosa-services
     labels:
       - ci-failure
       - ocm-fvt
@@ -460,9 +454,8 @@ categories:
     gating: true
     team:
       id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
-      name: ROSA Cluster Service Focaccia
-      slack_channel: rosa-coffee-focaccia
-      slack_alias: team-rosa-coffee
+      name: '[ROSA] Focaccia'
+      slack_channel: team-rosa-services
     labels:
       - ci-failure
       - ocm-fvt
@@ -496,9 +489,8 @@ categories:
     gating: false
     team:
       id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
-      name: ROSA Cluster Service Focaccia
-      slack_channel: rosa-coffee-focaccia
-      slack_alias: team-rosa-coffee
+      name: '[ROSA] Focaccia'
+      slack_channel: team-rosa-services
     labels:
       - ci-failure
       - ocm-fvt
@@ -579,7 +571,7 @@ categories:
     gating: false
     team:
       id: 97412673-7d28-430b-bdee-ce3d1eb702b2
-      name: ROSA CI
+      name: '[ROSA] Release Assurance'
       slack_channel: wg-rosa-cicd
       slack_alias: rosa-release-assurance-team
     labels:
@@ -607,7 +599,7 @@ categories:
     gating: false
     team:
       id: 97412673-7d28-430b-bdee-ce3d1eb702b2
-      name: ROSA CI
+      name: '[ROSA] Release Assurance'
       slack_channel: wg-rosa-cicd
       slack_alias: rosa-release-assurance-team
     labels:
