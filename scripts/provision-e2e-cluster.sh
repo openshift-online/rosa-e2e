@@ -879,6 +879,17 @@ EOF
   echo "Waiting 90s for squid to start..."
   sleep 90
   PRIVATE_ARGS="${PRIVATE_ARGS} --http-proxy http://${PROXY_PRIVATE_DNS}:3128 --https-proxy http://${PROXY_PRIVATE_DNS}:3128"
+  # Dummy self-signed CA so local runs exercise the same
+  # --additional-trust-bundle-file plumbing the CI proxy row uses.
+  if [[ ! -s "${SHARED_DIR:-/tmp}/bundle_file" ]]; then
+    openssl req -x509 -newkey rsa:2048 -nodes -days 7 \
+      -subj "/CN=rosa-e2e-proxy-test" \
+      -addext "basicConstraints=critical,CA:TRUE" \
+      -keyout /dev/null -out "${SHARED_DIR:-/tmp}/bundle_file" 2>/dev/null
+  fi
+  openssl x509 -in "${SHARED_DIR:-/tmp}/bundle_file" -noout -fingerprint -sha256 2>/dev/null \
+    | sed 's/^.*=//' > "${SHARED_DIR:-/tmp}/proxy_trust_bundle_fingerprint"
+  PRIVATE_ARGS="${PRIVATE_ARGS} --additional-trust-bundle-file ${SHARED_DIR:-/tmp}/bundle_file"
 fi
 
 rosa create cluster \

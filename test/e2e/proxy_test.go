@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -141,6 +142,62 @@ var _ = Describe("Proxy: Egress",
 			Expect(httpsProxyCR).To(Equal(proxy.HTTPSProxy()),
 				"the in-cluster proxy resource's httpsProxy must match the OCM proxy configuration")
 			GinkgoWriter.Println("proxy.config.openshift.io cluster resource matches the OCM proxy configuration")
+		})
+
+		It("should deliver the additional trust bundle in-cluster", func(ctx context.Context) {
+			tc := framework.NewTestContext(cfg, conn)
+
+			By("Reading the cluster's additional trust bundle from OCM")
+			resp, err := tc.Connection().ClustersMgmt().V1().Clusters().Cluster(cfg.ClusterID).Get().SendContext(ctx)
+			Expect(err).NotTo(HaveOccurred(), "getting cluster from OCM")
+			bundle := resp.Body().AdditionalTrustBundle()
+			if bundle == "" {
+				Skip("cluster has no additional trust bundle configured (no dummy CA supplied to the provision step)")
+			}
+			ocmFingerprint, err := verifiers.CertFingerprint(bundle)
+			Expect(err).NotTo(HaveOccurred(), "fingerprinting the OCM trust bundle")
+			GinkgoWriter.Printf("OCM additional trust bundle fingerprint: %s\n", ocmFingerprint)
+
+			By("Initializing hosted cluster clients")
+			Expect(tc.InitHCClients()).To(Succeed())
+
+			By("Reading the in-cluster proxy resource's trustedCA reference")
+			proxyCfgGVR := schema.GroupVersionResource{
+				Group:    "config.openshift.io",
+				Version:  "v1",
+				Resource: "proxies",
+			}
+			proxyCR, err := tc.HCDynamicClient().Resource(proxyCfgGVR).Get(ctx, "cluster", metav1.GetOptions{})
+			Expect(err).NotTo(HaveOccurred(), "getting the proxy.config.openshift.io cluster resource")
+			trustedCAName, found, err := unstructured.NestedString(proxyCR.Object, "spec", "trustedCA", "name")
+			Expect(err).NotTo(HaveOccurred(), "reading trustedCA from the in-cluster proxy resource")
+			Expect(found && trustedCAName != "").To(BeTrue(),
+				"the in-cluster proxy resource has no trustedCA reference despite OCM reporting an additional trust bundle")
+			GinkgoWriter.Printf("trustedCA ConfigMap: %s\n", trustedCAName)
+
+			By("Reading the injected user-ca-bundle ConfigMap in openshift-config")
+			cm, err := tc.HCKubeClient().CoreV1().ConfigMaps("openshift-config").Get(ctx, trustedCAName, metav1.GetOptions{})
+			Expect(err).NotTo(HaveOccurred(), "getting the %s ConfigMap in openshift-config", trustedCAName)
+			delivered := cm.Data["ca-bundle.crt"]
+			if delivered == "" {
+				for _, value := range cm.Data {
+					if value != "" {
+						delivered = value
+						break
+					}
+				}
+			}
+			Expect(delivered).NotTo(BeEmpty(), "the trustedCA ConfigMap has no certificate content")
+			inClusterFingerprint, err := verifiers.CertFingerprint(delivered)
+			Expect(err).NotTo(HaveOccurred(), "fingerprinting the in-cluster bundle")
+			Expect(inClusterFingerprint).To(Equal(ocmFingerprint),
+				"the in-cluster user CA bundle must match the OCM additional trust bundle")
+
+			By("Comparing against the supplied fingerprint when provided")
+			if supplied := strings.TrimSpace(os.Getenv("PROXY_TRUST_BUNDLE_FINGERPRINT")); supplied != "" {
+				Expect(ocmFingerprint).To(Equal(verifiers.NormalizeFingerprint(supplied)),
+					"the delivered bundle must match the bundle the trust-bundle step supplied")
+			}
 		})
 
 		It("should route egress through the proxy", func(ctx context.Context) {
