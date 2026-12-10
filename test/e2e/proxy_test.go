@@ -119,6 +119,29 @@ var _ = Describe("Proxy: Egress",
 				GinkgoWriter.Printf("%s: scheme=%s host=%s (credentials redacted)\n",
 					name, parsed.Scheme, parsed.Hostname())
 			}
+
+			By("Cross-checking the in-cluster proxy resource against the OCM configuration")
+			// The proxy.config.openshift.io cluster resource is what the
+			// in-cluster components (and the build-side env injection) are
+			// actually configured from; it must match what OCM was told.
+			// The values may carry credentials — compare them, never print them.
+			Expect(tc.InitHCClients()).To(Succeed())
+			proxyCfgGVR := schema.GroupVersionResource{
+				Group:    "config.openshift.io",
+				Version:  "v1",
+				Resource: "proxies",
+			}
+			proxyCR, err := tc.HCDynamicClient().Resource(proxyCfgGVR).Get(ctx, "cluster", metav1.GetOptions{})
+			Expect(err).NotTo(HaveOccurred(), "getting the proxy.config.openshift.io cluster resource")
+			httpProxyCR, _, err := unstructured.NestedString(proxyCR.Object, "spec", "httpProxy")
+			Expect(err).NotTo(HaveOccurred(), "reading httpProxy from the in-cluster proxy resource")
+			httpsProxyCR, _, err := unstructured.NestedString(proxyCR.Object, "spec", "httpsProxy")
+			Expect(err).NotTo(HaveOccurred(), "reading httpsProxy from the in-cluster proxy resource")
+			Expect(httpProxyCR).To(Equal(proxy.HTTPProxy()),
+				"the in-cluster proxy resource's httpProxy must match the OCM proxy configuration")
+			Expect(httpsProxyCR).To(Equal(proxy.HTTPSProxy()),
+				"the in-cluster proxy resource's httpsProxy must match the OCM proxy configuration")
+			GinkgoWriter.Println("proxy.config.openshift.io cluster resource matches the OCM proxy configuration")
 		})
 
 		It("should route egress through the proxy", func(ctx context.Context) {
