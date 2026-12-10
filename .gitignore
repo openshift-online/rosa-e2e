@@ -46,3 +46,7 @@ Desktop.ini
 # Build output
 /bin/
 /dist/
+
+# Python bytecode from local skill test runs
+__pycache__/
+*.pyc
