@@ -29,7 +29,7 @@ After a team acknowledges an issue, exactly one classification label is required
 | Label | When set |
 |---|---|
 | `ci-grace` | Team is waiting on an external dependency; must have a due date on the issue. While it is set and the due date is today or later, the ladder excludes the issue from its queries. Rung clocks still count from the `created` date, so once the due date passes, the issue's highest unfired rung applies on the next pass. |
-| `ci-consequence-eligible` | Set by the ladder when the issue is unresolved at T+14 calendar days and is either still unacked or acked without a `ci-triaged-*` label. Triaged issues drop out of the ladder's queries entirely. |
+| `ci-consequence-eligible` | Set by the ladder when the issue is unresolved at T+14 calendar days, whatever its ack or triage state. |
 
 ## Classifier labels
 
