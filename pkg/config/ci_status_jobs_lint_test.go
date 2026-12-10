@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -162,6 +163,9 @@ func TestLeanRegistryTeamData(t *testing.T) {
 		if sg, isStopgap := lean.Stopgaps[cat.Team]; isStopgap || !inSnapshot {
 			// Stopgaps carry their own identity; only the remove_by date is checked.
 			if isStopgap {
+				if cat.Pod != "" {
+					t.Errorf("category %s: stopgap %s carries no pods, pod %q cannot resolve (re-point the category at the org team file)", cat.ID, cat.Team, cat.Pod)
+				}
 				if date, err := time.Parse("2006-01-02", sg.RemoveBy); err == nil && time.Now().After(date) {
 					mode.report(t, "stopgap %s is past remove_by %s: the org team should exist by now (ROSAENG-75792)", cat.Team, sg.RemoveBy)
 				}
@@ -171,6 +175,16 @@ func TestLeanRegistryTeamData(t *testing.T) {
 
 		if team.JiraTeamID == "" {
 			t.Errorf("category %s: org team %s has no Jira Team resource, and no stopgap covers it: Jira routing is broken", cat.ID, cat.Team)
+		}
+		if cat.Pod != "" {
+			pod, ok := team.Pods[cat.Pod]
+			if !ok {
+				t.Errorf("category %s: team %s has no pod %q (known pods: %v); fix the pod selector or run `make configs-snapshot`", cat.ID, cat.Team, cat.Pod, sortedPodNames(team.Pods))
+				continue
+			}
+			if pod.JiraTeamID == "" {
+				mode.report(t, "category %s: pod %s of team %s has no Jira team ID, Jira routing is broken", cat.ID, cat.Pod, cat.Team)
+			}
 		}
 		if cat.SlackChannel == "" && team.SlackChannel == "" {
 			mode.report(t, "category %s: team %s has no Slack channel in org or lean override, failures cannot be routed", cat.ID, cat.Team)
@@ -237,6 +251,15 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+func sortedPodNames(pods map[string]OrgPod) []string {
+	out := make([]string, 0, len(pods))
+	for name := range pods {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func sortedStrings(list []string) bool {

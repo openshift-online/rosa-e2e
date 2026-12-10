@@ -1,7 +1,7 @@
 source:
-  repo: hybrid-platforms/org
-  sha: da4daed35a532595b1396a93e53b2f3aecfaf823
-  generated_at: "2026-11-09T21:54:49Z"
+  repo: git@gitlab.cee.redhat.com:drow/org.git
+  sha: fe8a92fdbefd7eed8744adb2c4f40fd9d1cd30e8
+  generated_at: "2026-12-10T15:49:30Z"
 teams:
   mcs_rocket:
     display_name: MCS Rocket
@@ -32,20 +32,13 @@ teams:
       - rhobs-synthetics-api
       - route-monitor-operator
       - srep-bot
-  observability_intelligence:
-    display_name: Observability Intelligence
-    slack_channel: team-rosa-trust-engineering
-    escalation:
-      type: manager
-      person: geadams
-    components:
-      - deadmanssnitch-operator
-      - hypershift-dataplane-metrics-forwarder
-      - ocm-container
-      - osd-metrics-exporter
-      - rhobs-synthetics-agent
-      - rhobs-synthetics-api
-      - route-monitor-operator
+    pods:
+      act:
+        display_name: '[ROSA] ACT'
+        jira_team_id: 49af05b6-69d6-453d-848d-042970640abf
+      rocket:
+        display_name: '[MCS] Rocket'
+        jira_team_id: a0f44498-f22b-4cd4-a98f-f298cc375a94
   rosa_console:
     display_name: ROSA Console UI
     slack_channel: team-console-ocmui
@@ -54,6 +47,30 @@ teams:
       person: egilman
     components:
       - OCMUI
+  rosa_govcloud:
+    display_name: ROSA GovCloud
+    jira_team_id: 6c51c1cd-5997-4938-8bef-00cbb8168cd9
+    slack_channel: forum-rosa-eng
+    escalation:
+      type: manager
+      person: dfreiber
+    components:
+      - clamav-images
+      - configure-goalert-operator
+      - goalert
+      - ids-images
+      - keycloak
+      - security-tester-images
+    pods:
+      govcloud:
+        display_name: '[ROSA] GovCloud'
+        jira_team_id: 6c51c1cd-5997-4938-8bef-00cbb8168cd9
+      govcloud_armory:
+        display_name: '[ROSA] GovCloud Armory'
+        jira_team_id: e30d8a9e-3d53-47d4-a73e-6e144f0aa7f2
+      govcloud_vanguard:
+        display_name: '[ROSA] GovCloud Vanguard'
+        jira_team_id: 111ee200-b001-4d07-aec9-09d4536ee3f7
   rosa_hcp_platform:
     display_name: ROSA HCP Platform
     jira_team_id: a5267ed5-eaa8-4cd6-90e3-d0ce145dbfbf
@@ -77,15 +94,6 @@ teams:
       - ROSA HyperFleet
       - rosa-boundary
       - rosa-regional-platform-internal
-  rosa_osd_gcp:
-    display_name: ROSA OSD GCP team
-    jira_team_id: 1513346b-e10f-419a-925a-8da9e7e83369
-    escalation:
-      type: parent_manager
-      person: njean
-    components:
-      - clusters-service
-      - ocm-cli
   rosa_prod_hulk:
     display_name: ROSA Hulk
     jira_team_id: da409b64-3cdc-409c-939c-417b93001f22
@@ -132,13 +140,70 @@ teams:
       - managed-cluster-validating-webhooks
       - rbac-permissions-operator
       - sre-platform-rhcontrol-terraform
-  rosa_svc_ams:
-    display_name: ROSA AMS
-    jira_team_id: 971fb543-5d1b-4b9b-84f6-e70cb43e24b0
+  rosa_seaplane:
+    display_name: ROSA Seaplane
+    jira_team_id: 0c538cd9-152b-49f6-ad7c-e2fa2f865809
+    escalation:
+      type: manager
+      person: mworthin
+    components:
+      - ROSA Seaplane
+      - ROSA Seaplane - Client Interfaces
+      - ROSA Seaplane - Cluster Architecture
+      - ROSA Seaplane - Cluster Lifecycle
+      - ROSA Seaplane - Compliance
+      - ROSA Seaplane - Compute & Scaling
+      - ROSA Seaplane - Engineering Operations
+      - ROSA Seaplane - Infrastructure & Registry
+      - ROSA Seaplane - Networking & Ingress
+      - ROSA Seaplane - Observability & Logging
+      - ROSA Seaplane - Security & Identity
+      - rosa-boundary
+      - rosa-regional-platform-internal
+  rosa_services:
+    display_name: ROSA Services
+    jira_team_id: 300401f4-7f1a-468f-9be3-91340f341c4a
+    slack_channel: team-rosa-services
     escalation:
       type: manager
       person: tdrozdow
-    components: []
+    components:
+      - access-transparency
+      - account-manager
+      - acm-operators
+      - addons-service
+      - amro-aws-marketplace-config
+      - cert-manager-operators
+      - certman-operator
+      - cloud-ingress-operator
+      - clusters-service
+      - hcm-deployment
+      - managed-upgrade-operator
+      - ocm-agent
+      - ocm-agent-operator
+      - ocm-api-model
+      - ocm-backend-tests
+      - ocm-cli
+      - ocm-common
+      - ocm-resources
+      - ocm-sdk-go
+      - ocm-service-common
+      - rbac-permissions-operator
+      - rosa-backend-tests
+      - service-log
+    pods:
+      ams:
+        display_name: '[ROSA] AMS'
+        jira_team_id: 971fb543-5d1b-4b9b-84f6-e70cb43e24b0
+      fibonacci:
+        display_name: '[ROSA] Fibonacci'
+        jira_team_id: 7bd107a4-a3b7-477b-9e7e-87bd17a4fc09
+      focaccia:
+        display_name: '[ROSA] Focaccia'
+        jira_team_id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
+      services:
+        display_name: '[ROSA] Services'
+        jira_team_id: 300401f4-7f1a-468f-9be3-91340f341c4a
   rosa_svc_capa:
     display_name: ROSA CAPA
     escalation:
@@ -158,20 +223,6 @@ teams:
       - terraform-provider-rhcs
       - terraform-rhcs-rosa-classic
       - terraform-rhcs-rosa-hcp
-  rosa_svc_coffee:
-    display_name: ROSA Cluster Service Coffee
-    jira_team_id: b1d72bb9-7e1c-4fc4-96f0-44eb3aebea7e
-    escalation:
-      type: team_lead
-      person: gbranco
-    components:
-      - access-transparency
-      - clusters-service
-      - ocm-api-model
-      - ocm-common
-      - ocm-sdk-go
-      - ocm-service-common
-      - rosa-backend-tests
   rosa_svc_fm:
     display_name: ROSA Fleet Manager
     jira_team_id: bd8a0aae-863d-4ea3-a697-028b5043fc08
@@ -180,89 +231,58 @@ teams:
       person: njean
     components:
       - osd-fleet-manager
-  rosa_svc_focaccia:
-    display_name: ROSA Cluster Service Focaccia
-    jira_team_id: 461df7eb-f4e2-4492-84f4-b24ad53f3201
-    escalation:
-      type: team_lead
-      person: adecorte
-    components:
-      - access-transparency
-      - clusters-service
-      - ocm-api-model
-      - ocm-common
-      - ocm-sdk-go
-      - ocm-service-common
-      - rosa-backend-tests
-      - service-log
-  rosa_svc_operators:
-    display_name: ROSA Operators
-    jira_team_id: 375bfc7d-06e7-492d-b1ca-f14d2e0145ea
-    escalation:
-      type: parent_manager
-      person: njean
-    components:
-      - account-manager
-      - cert-manager-operators
   rosa_trust_engineering_team:
     display_name: ROSA Trust Engineering Team
+    jira_team_id: bbf6c8b9-d916-411c-88a2-4c03dd61a026
     slack_channel: team-rosa-trust-engineering
     escalation:
-      type: parent_manager
+      type: manager
       person: kseiter
     components:
       - aws-account-operator
-      - aws-vpce-operator
+      - backplane-api
       - backplane-cli
       - backplane-tools
+      - clusterimagesets
       - configuration-anomaly-detection
-      - configure-goalert-operator
-      - custom-domains-operator
       - deadmanssnitch-operator
       - gcp-project-operator
-      - hypershift-dataplane-metrics-forwarder
       - managed-scripts
       - ocm-container
+      - ops-sop-mirror
       - osd-aws-privatelink-terraform
       - osd-aws-privatelink-terraform-rosa
       - osd-backplane-bastion-infra
+      - osd-gcp-marketplace-config
       - osd-metrics-exporter
       - osdctl
       - rhobs-configuration
       - rhobs-synthetics-agent
       - rhobs-synthetics-api
       - rosa-boundary
+      - rosa-cora-agent
       - rosa-marketplace-release-generator
       - route-monitor-operator
+      - security
+      - splunk-audit-exporter
       - splunk-forwarder-images
       - splunk-forwarder-operator
+      - sre-platform-rhcontrol-terraform
       - terraform-aws-s3-bootstrap
       - terraform-aws-vpc-private
-  rosa_trust_fedramp_core:
-    display_name: ROSA FedRAMP Core
-    jira_team_id: f9ad3210-48ec-40d0-b65a-068bc6f222f3
-    escalation:
-      type: manager
-      person: dbomhof
-    components:
-      - advanced-cluster-security-operator-catalog
-      - keycloak
-  rosa_trust_govcloud_sre:
-    display_name: ROSA GovCloud SRE
-    jira_team_id: 6c51c1cd-5997-4938-8bef-00cbb8168cd9
-    slack_channel: forum-rosa-eng
-    escalation:
-      type: manager
-      person: dfreiber
-    components:
-      - clamav-images
-      - compliance-operator-catalog
-      - configure-goalert-operator
-      - container-security-operator-catalog
-      - dynatrace-config
-      - file-integrity-operator-catalog
-      - goalert
-      - security-tester-images
+    pods:
+      access_and_tooling:
+        display_name: '[ROSA] Access and Tooling'
+        jira_team_id: 230ce4ce-4b55-4fad-9712-e71ddf007161
+      observability_intelligence:
+        display_name: '[ROSA] Observability Intelligence'
+        jira_team_id: d82adfd4-85ef-442a-b3f7-1fb533082fdd
+      release_assurance:
+        display_name: '[ROSA] Release Assurance'
+        jira_team_id: 97412673-7d28-430b-bdee-ce3d1eb702b2
+      trust_engineering:
+        display_name: '[ROSA] Trust Engineering'
+        jira_team_id: bbf6c8b9-d916-411c-88a2-4c03dd61a026
   rosa_trust_orange:
     display_name: ROSA Orange
     jira_team_id: 48d0de77-cfe4-424a-a34e-2800a9c44862

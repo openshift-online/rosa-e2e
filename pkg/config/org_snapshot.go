@@ -30,12 +30,25 @@ type OrgSource struct {
 // OrgTeam is one team from the org repo, keyed by team file basename
 // (e.g. rosa_svc_cli_terraform). The same key is used as the `team:` value
 // in the lean CI status registry.
+//
+// After the 2026-12 reorg a team file may carry several Jira Team resources
+// (one per reporting pod). JiraTeamID remains the first resource (the team's
+// own board) for team-level refs, and Pods lets a category route to a
+// specific pod's Jira team while inheriting the file's slack/escalation.
 type OrgTeam struct {
-	DisplayName  string        `yaml:"display_name"`
-	JiraTeamID   string        `yaml:"jira_team_id,omitempty"`
-	SlackChannel string        `yaml:"slack_channel,omitempty"`
-	Escalation   OrgEscalation `yaml:"escalation"`
-	Components   []string      `yaml:"components"`
+	DisplayName  string            `yaml:"display_name"`
+	JiraTeamID   string            `yaml:"jira_team_id,omitempty"`
+	SlackChannel string            `yaml:"slack_channel,omitempty"`
+	Escalation   OrgEscalation     `yaml:"escalation"`
+	Components   []string          `yaml:"components"`
+	Pods         map[string]OrgPod `yaml:"pods,omitempty"`
+}
+
+// OrgPod is one Jira Team resource in a team file, keyed by the slug of its
+// description (e.g. "[ROSA] Focaccia" -> "focaccia").
+type OrgPod struct {
+	DisplayName string `yaml:"display_name"`
+	JiraTeamID  string `yaml:"jira_team_id"`
 }
 
 // OrgEscalation is the first person to ping when a team misses a ladder
@@ -107,11 +120,26 @@ func snapshotTeam(orgPath, teamPath string) (*OrgTeam, error) {
 	}
 	group, _ := file["group"].(map[string]any)
 
+	resources := jiraTeamResources(group)
+
 	team := &OrgTeam{
 		DisplayName:  asString(file["name"]),
-		JiraTeamID:   jiraTeamID(group),
+		JiraTeamID:   firstJiraTeamID(resources),
 		SlackChannel: slackChannel(group),
 		Components:   teamComponents(group),
+	}
+	if len(resources) > 1 {
+		pods := map[string]OrgPod{}
+		for _, res := range resources {
+			slug := podSlug(res.display)
+			if slug == "" || res.id == "" {
+				continue
+			}
+			pods[slug] = OrgPod{DisplayName: res.display, JiraTeamID: res.id}
+		}
+		if len(pods) > 1 {
+			team.Pods = pods
+		}
 	}
 
 	if person := rolePerson(group, "team_lead"); person != "" {
@@ -149,17 +177,59 @@ func loadOrgGroup(orgPath, ref string) (map[string]any, error) {
 	return group, nil
 }
 
-func jiraTeamID(group map[string]any) string {
+// jiraTeamResource is one "Jira Team" entry under a team file's resources.
+type jiraTeamResource struct {
+	display string
+	id      string
+}
+
+// jiraTeamResources returns every Jira Team resource in file order.
+func jiraTeamResources(group map[string]any) []jiraTeamResource {
+	var out []jiraTeamResource
 	for _, r := range asList(group["resources"]) {
 		res, _ := r.(map[string]any)
 		if asString(res["name"]) != "Jira Team" {
 			continue
 		}
 		if m := jiraTeamURLRe.FindStringSubmatch(asString(res["url"])); m != nil {
-			return m[1]
+			out = append(out, jiraTeamResource{display: asString(res["description"]), id: m[1]})
 		}
 	}
-	return ""
+	return out
+}
+
+// firstJiraTeamID is the file's own board: the first Jira Team resource.
+func firstJiraTeamID(resources []jiraTeamResource) string {
+	if len(resources) == 0 {
+		return ""
+	}
+	return resources[0].id
+}
+
+// podSlug turns "[ROSA] Observability Intelligence" into
+// "observability_intelligence": the bracketed scope prefix is dropped, then
+// lowercased, alphanumerics kept, any other run collapsed to one underscore.
+func podSlug(desc string) string {
+	s := strings.TrimSpace(desc)
+	if strings.HasPrefix(s, "[") {
+		if end := strings.Index(s, "]"); end >= 0 {
+			s = strings.TrimSpace(s[end+1:])
+		}
+	}
+	s = strings.ToLower(s)
+	var b strings.Builder
+	lastUnderscore := false
+	for _, r := range s {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+			lastUnderscore = false
+		case !lastUnderscore:
+			b.WriteByte('_')
+			lastUnderscore = true
+		}
+	}
+	return strings.Trim(b.String(), "_")
 }
 
 // slackChannel prefers a team_internal channel and falls back to the first
