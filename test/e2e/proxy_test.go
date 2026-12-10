@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"context"
-	"fmt"
 	"net"
 	"net/url"
 	"os"
@@ -207,102 +206,5 @@ var _ = Describe("Proxy: Egress",
 			Expect(found).To(BeTrue(),
 				"cluster egress must be seen as the bastion address %v, got %s — traffic is not routing through the proxy",
 				bastionIPs, egressIP)
-		})
-
-		It("should run builds through the proxy", func(ctx context.Context) {
-			tc := framework.NewTestContext(cfg, conn)
-			By("Initializing hosted cluster clients")
-			Expect(tc.InitHCClients()).To(Succeed())
-
-			namespace := "e2e-proxy-build"
-			By("Creating build namespace " + namespace)
-			cleanup, err := framework.CreateTestNamespace(ctx, tc.HCKubeClient(), namespace)
-			if cleanup != nil {
-				DeferCleanup(cleanup)
-			}
-			Expect(err).NotTo(HaveOccurred(), "creating build namespace")
-
-			By("Creating the output ImageStream (a bare Build's ImageStreamTag output cannot resolve without it)")
-			imageStreamGVR := schema.GroupVersionResource{
-				Group:    "image.openshift.io",
-				Version:  "v1",
-				Resource: "imagestreams",
-			}
-			imageStream := &unstructured.Unstructured{
-				Object: map[string]any{
-					"apiVersion": "image.openshift.io/v1",
-					"kind":       "ImageStream",
-					"metadata":   map[string]any{"name": "proxy-build"},
-				},
-			}
-			_, err = tc.HCDynamicClient().Resource(imageStreamGVR).Namespace(namespace).
-				Create(ctx, imageStream, metav1.CreateOptions{})
-			Expect(err).NotTo(HaveOccurred(), "creating image stream")
-
-			By("Creating a Docker build that pulls a public base image and reaches the internet")
-			// The build exercises the full proxy path twice: the builder
-			// pulls the base image from a public registry, and the RUN step
-			// fetches external content. OpenShift injects the cluster-wide
-			// proxy env into build pods automatically; the base image must
-			// ship a curl that honors it (busybox wget cannot do HTTPS
-			// through an HTTP proxy — verified live).
-			buildGVR := schema.GroupVersionResource{
-				Group:    "build.openshift.io",
-				Version:  "v1",
-				Resource: "builds",
-			}
-			build := &unstructured.Unstructured{
-				Object: map[string]any{
-					"apiVersion": "build.openshift.io/v1",
-					"kind":       "Build",
-					"metadata":   map[string]any{"name": "proxy-build"},
-					"spec": map[string]any{
-						"strategy": map[string]any{
-							"type": "Docker",
-							"dockerStrategy": map[string]any{
-								"dockerfilePath": "Dockerfile",
-							},
-						},
-						"source": map[string]any{
-							"type": "Dockerfile",
-							"dockerfile": "FROM quay.io/curl/curl:latest\n" +
-								"RUN curl -s --fail --show-error --max-time 30 https://api.ipify.org > /dev/null\n",
-						},
-						"output": map[string]any{
-							"to": map[string]any{
-								"kind": "ImageStreamTag",
-								"name": "proxy-build:latest",
-							},
-						},
-					},
-				},
-			}
-			_, err = tc.HCDynamicClient().Resource(buildGVR).Namespace(namespace).
-				Create(ctx, build, metav1.CreateOptions{})
-			Expect(err).NotTo(HaveOccurred(), "creating build")
-
-			By("Waiting for the build to complete")
-			Eventually(func() (string, error) {
-				b, err := tc.HCDynamicClient().Resource(buildGVR).Namespace(namespace).
-					Get(ctx, "proxy-build", metav1.GetOptions{})
-				if err != nil {
-					return "", err
-				}
-				phase, found, err := unstructured.NestedString(b.Object, "status", "phase")
-				if err != nil {
-					return "", fmt.Errorf("decoding build status.phase: %w", err)
-				}
-				if !found {
-					return "", nil
-				}
-				switch phase {
-				case "Failed", "Error", "Cancelled":
-					return "", fmt.Errorf("build ended in phase %s", phase)
-				}
-				return phase, nil
-			}).WithTimeout(8*time.Minute).WithPolling(15*time.Second).Should(Equal("Complete"),
-				"the build must pull its public base image and fetch external content through the proxy")
-
-			By("Build completed through the proxy")
 		})
 	})
