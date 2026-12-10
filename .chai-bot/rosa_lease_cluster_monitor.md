@@ -58,7 +58,21 @@ Classify each problem into one of:
 | **provisioning-failure** | Check OIDC config, AWS IAM roles, GCP credentials | ARN not found, account role missing |
 | **cluster-health** | Check OCM cluster state, node health | Cluster in error/uninstalling state in OCM |
 | **stale-inventory** | Trigger controller reconciliation or open a controller-fix PR | False-positive from broken health check |
-| **infra-transient** | No action if not recurring | One-off pod scheduling failure |
+| **infra-transient** | Never a DPTP Jira, recurring or not. Note in the report; if it recurs across multiple windows, flag the pattern to the CI watcher with run links | One-off pod scheduling failure, image pull blip |
+
+Recurrence for `infra-transient` is not limited to the 6-hour history each
+run fetches: when a run sees an infra-transient error, also walk the job's
+Prow job-history page back ~48 hours for the same signature, so gaps longer
+than one window are caught. A recurrence flag to the CI watcher must link
+every matching run, not just the ones inside the current 6-hour window.
+
+Before classifying an error as `infra-transient`, check the run's own
+evidence for a durable cause behind the symptom: cluster quota exhaustion,
+machine-set/node-pool scale-up failures, credential or registry outages. A
+confirmed durable cause is NOT infra-transient -- classify it separately
+(credential-issue or a durable-infra class) and let the reactive triage
+durable-defect rule govern any DPTP filing. The never-a-DPTP-Jira rule
+applies only after durable causes are ruled out.
 
 ### 5. Auto-remediation
 

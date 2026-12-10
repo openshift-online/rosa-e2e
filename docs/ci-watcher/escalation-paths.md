@@ -96,10 +96,11 @@ Category ownership is registry data, not a person table: each category in `confi
 
 Not every CI failure is a ROSA-side problem. Build-farm/Prow infrastructure issues - `initializing_namespace` races, build0N cluster auth outages, DNS/proxy failures reaching backplane, ci-operator namespace/lease contention - are owned by DPTP (Developer Productivity Test Platform), not any ROSA team.
 
-**Don't just write these off as "transient, no action."** They recur, and without a tracked DPTP issue there's no owner and no way to distinguish a one-off blip from a systemic build-farm regression. When you hit one:
+**Don't file a DPTP ticket for transient build-farm failures, recurring or not.** DPTP asked us to stop creating Jira issues for these: in Dec 2026 they closed [DPTP-5632](https://redhat.atlassian.net/browse/DPTP-5632), a scheduling-timeout ticket that carried two-window recurrence evidence, as noise. Their build-farm canaries (`periodic-build-farm-canary-build0N`) already monitor build cluster health, so a pattern we observe is a duplicate of their own signal. A run that recovered on its next try is transient no matter how many times it happened before. When you hit one:
 
-1. Ask `@chai-bot` in the relevant thread to search for an existing DPTP issue for the same failure signature, and open one if none exists -- but only after confirming the failure is not a single-occurrence flake: the same signature has recurred across separate runs or windows, or it's a durable config defect (blocked secret collection, credential outage, quota). A one-off worker-level blip (sandbox timeout, network error, node pressure) gets a retest, not a ticket -- chai-bot's reactive triage instruction applies the same transient filter (`.chai-bot/rosa_ci_reactive_triage.md`).
-2. If it's urgent (broad job impact, not just one PR), escalate directly in `#forum-ocp-testplatform` and ping `@dptp-triage`.
-3. Note the DPTP ticket in whatever Jira you filed on the ROSA side so the two are cross-linked.
+1. Let chai-bot run its reactive triage (`.chai-bot/rosa_ci_reactive_triage.md`): a green latest run closes the thread at Resolved with no ticket.
+2. If the signature recurs across windows and is still failing, have chai-bot search DPTP for an existing **open** ticket for the same signature. If one exists, link it and add the new run as evidence. If none exists, do not open one -- post the pattern (runs, timestamps, build cluster, error class) in the thread and decide as a human whether it's worth raising with DPTP.
+3. Durable config/infra defects are different (blocked secret collection, credential outage, quota exhaustion, step-registry or ci-operator breakage): those get a DPTP ticket, and chai-bot files it directly in the triage flow.
+4. If it's urgent (broad job impact, not just one PR), escalate directly in `#forum-ocp-testplatform` and ping `@dptp-triage` rather than waiting on a ticket.
 
-DPTP response times for helpdesk pings are not fast, so file/link the Jira regardless of whether a human has replied yet.
+Don't just write these off as "transient, no action" either, but the action is the forum escalation and evidence collection above, not a Jira on DPTP's board.

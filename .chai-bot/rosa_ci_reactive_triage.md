@@ -92,7 +92,15 @@ collateral from a known outage:
   - any other project that owns the failing component (e.g. the
     clusters-service / OCM backend project for `ocm-fvt` failures).
   If a ticket or PR already tracks it, link it in the thread and skip
-  straight to shepherding (Step 5) rather than filing a duplicate.
+  straight to shepherding (Step 5) rather than filing a duplicate. This
+  skip has one exception: for a transient-capable build-farm signature,
+  run the build-farm filter below first -- link the ticket as context,
+  close at **Resolved** if the latest run is green, and add the new run
+  to the ticket as evidence only while the signature is still failing.
+  Resolving the thread does not end any fix-PR shepherding: if a
+  bot-owned or explicitly authorized fix PR matches this failure, link
+  it and keep shepherding it from this thread's scheduled follow-ups
+  (Step 5) even though the thread itself is Resolved.
 - If a fix PR for this exact test merged recently but this run still
   failed, suspect rebuild/promotion lag: check whether the test
   image/binary actually picked up the fix before treating it as a fresh
@@ -112,55 +120,108 @@ collateral from a known outage:
     a recent outage announcement in `#announce-testplatform` (`CFUGK0K9R`)
     or `#forum-ocp-testplatform` (`CBN38N3MW`).
   If an incident is active: bucket as env/infra, link the incident / DPTP
-  ticket (have chai-bot find or open one per the build-farm-infra
-  convention) instead of a new product/test ticket, hold retests until it
+  ticket instead of a new product/test ticket, hold retests until it
   clears, and note in the thread that this is collateral from the incident,
-  not a job-specific defect. Only reopen normal triage once the platform is
-  healthy and the failure still reproduces.
+  not a job-specific defect. Search DPTP for the incident's ticket; if none
+  exists, link the announcement channel message as the incident reference
+  and do not open one yourself. DPTP tracks their own incidents. If the
+  burst signal is strong (failures across unrelated jobs) but no DPTP
+  ticket or announcement exists yet, treat it as a suspected incident:
+  bucket as env/infra, hold retests, link the failed runs as the
+  incident reference, and escalate to `rosa-ci-watcher` with the burst
+  evidence. The escalation post is the tracking record until a human
+  confirms the incident and raises it with DPTP; never open a DPTP
+  ticket to cover the gap. When you post that escalation, also
+  schedule a follow-up (Step 4) to re-check the burst's jobs and this
+  thread once the window clears, so the recovery is confirmed and the
+  thread reaches the Resolved rule; the recovery follow-up must not
+  repeat or extend the watcher ping -- one escalation stands. Only
+  reopen normal triage once the platform is healthy and the failure still
+  reproduces. A green latest run also closes a suspected-incident thread:
+  when the burst has stopped and this job's latest run is green, post
+  **Resolved** with the recovery run and let the watcher escalation stand
+  as the incident record -- a suspected incident that never confirmed does
+  not keep the thread open.
 
-- **Do not file DPTP tickets for single-occurrence build-farm flakes.**
-  Node/worker-level infra errors -- pod sandbox creation timeouts,
-  `RST_STREAM` / context-deadline network errors, image pull or registry
-  blips, disk/memory/PID pressure on one worker, one build cluster briefly
-  unreachable -- are presumed transient until they recur. DPTP has
-  explicitly asked not to receive a ticket per occurrence of these. A
-  single-run occurrence gets NO new DPTP ticket. This filter applies only
-  when NO platform incident is active -- during an active incident the
-  incident rule above governs (hold retests, link or open the incident
-  ticket).
-  - First establish whether it repeats. Trigger a retest if you can, or
-    schedule a follow-up to check the job's next scheduled run. Also
-    check the job's earlier run history for the same error signature --
-    recurrence in a prior window counts even if the next run is green.
+- **Never open a DPTP ticket for transient build-farm failures, even when
+  they recur.** Node/worker/placement-level infra errors are transient-
+  capable signatures: pod sandbox creation timeouts, `Pod scheduling
+  timeout` / `no eligible nodes` / other pod-placement or unschedulable
+  errors before the test even starts, `RST_STREAM` / context-deadline
+  network errors, image pull or registry blips, disk/memory/PID pressure
+  on one worker, one build cluster briefly unreachable. DPTP has
+  explicitly asked us not to create Jira issues for these, per occurrence
+  OR per pattern: in Dec 2026 they closed
+  [DPTP-5632](https://redhat.atlassian.net/browse/DPTP-5632), a
+  scheduling-timeout ticket that carried two-window recurrence
+  evidence, as unwanted noise. Their build-farm canaries
+  (`periodic-build-farm-canary-build0N`) already monitor build cluster
+  health: a canary failing in the same window is DPTP's own detection
+  signal, never evidence that a ticket is warranted. This filter applies
+  only when NO platform incident is active (during an active incident
+  the incident rule above governs).
+  - First establish whether the job recovers. Trigger a retest if you
+    can, or schedule a follow-up to check the job's next scheduled run.
     A burst of the same signature within one short window counts as ONE
-    occurrence (one event), not recurrence: run the one-off logic on the
-    burst as a unit, and link any ticket the burst already produced
-    rather than opening a per-occurrence one.
-    If the re-run is green AND no earlier run shows the same signature,
-    the failure is a confirmed one-off: post that in the thread (build
-    cluster, node if known, error signature) and stop at **Resolved** --
-    no ticket and no resilience fix PR. (Step 3 artifact-remediation
-    PRs still apply: if this run's artifacts were too thin to confirm
-    the signature, that gap gets its PR regardless of the green re-run.)
-    If the signature did recur in an earlier run, fall through to the
-    filing rules below even though the re-run was green.
-  - File in DPTP only when the failure is not transient:
-    - The same error signature recurs across separate runs or windows
-      (not just the single burst of one incident window): the same
-      error class AND the same build cluster or node. Matching on only
-      one of the two -- two unrelated errors that happen to share a
-      build cluster -- is NOT recurrence. Include the recurrence
-      evidence (runs, timestamps) in the ticket so DPTP gets a pattern,
-      not one anecdote.
-    - It is a durable config/infra defect (blocked secret collection,
-      missing or expired credential, quota exhaustion, step-registry or
-      ci-operator breakage) -- these are never transient; file normally.
-    - The job is release-gating and stays blocked with no retry path.
-  - Before filing anything new, search DPTP for an existing open ticket
-    covering the same signature (build cluster, node, error class) and
-    link it in the thread instead of opening a duplicate. A recurring
-    host problem is ONE DPTP ticket with accumulating evidence, not one
-    ticket per affected run.
+    occurrence (one event): run this logic on the burst as a unit.
+    If the latest run of the job is green, the failure is transient and
+    the thread is **Resolved**, full stop: post that in the thread
+    (build cluster, node if known, error signature, recovery run). A
+    green latest run ends this path no matter how many earlier windows
+    show the same signature; earlier history is context for the thread,
+    never grounds for a ticket. One exception: if the run's own
+    artifacts confirm a durable cause behind the symptom (e.g. quota
+    exhaustion behind a scheduling failure), the failure is not
+    transient -- follow the durable rule below and file, even though
+    the retry was green. (Step 3 artifact-remediation PRs still
+    apply: if this run's artifacts were too thin to confirm the
+    signature, that gap gets its PR regardless of the green re-run.)
+    Do not open a resilience fix PR for a platform-side transient.
+  - If a release-gating job is blocked with its retry path exhausted
+    within ONE window -- latest run still red, no retries left -- and
+    the signature is transient-capable: do NOT open a DPTP ticket.
+    Escalate to `rosa-ci-watcher` (Step 6) with the window's run
+    evidence and state that the gating job is blocked, so the
+    escalation gets urgency. Recurrence across separate windows is not
+    required for this escalation.
+  - Before deciding whether a transient-capable signature recurred,
+    search the job's earlier run history for the same error signature:
+    the SAME error class on the SAME build cluster or node. When node
+    identity is unknown or differs but the build cluster matches, the
+    cluster-level match still counts. A matching earlier window
+    counts even when a green run separates it; a green latest run still
+    resolves the thread, but the earlier history is what lets a
+    still-failing recurrence reach `rosa-ci-watcher` instead of looking
+    like a first occurrence.
+  - If a transient-capable signature recurs across separate windows and
+    is still failing in the latest run: search DPTP for an existing
+    OPEN ticket covering the same signature (build cluster, node, error
+    class). If one exists, link it in the thread and add the new run as
+    evidence -- and still hand the pattern to `rosa-ci-watcher` (Step 6)
+    with the recurrence evidence, same as with no ticket; the ticket is
+    what's off-limits, not the ROSA-side escalation. If none exists,
+    do NOT open one: hand the
+    pattern to `rosa-ci-watcher` (Step 6) with the recurrence evidence
+    (runs, timestamps, build cluster, error class) and let a human
+    decide whether to involve DPTP. A bot-opened DPTP ticket is never
+    the outcome of a transient-capable signature; the watcher
+    escalation replaces filing. If a bot-owned or explicitly authorized
+    fix PR already matches this failure, schedule its shepherding
+    follow-up (Step 4) before escalating so the PR keeps moving after
+    the turn: the escalation is terminal for the ask, not for the
+    already-open PR's follow-ups.
+  - The only direct-to-DPTP filing path is a DURABLE config/infra
+    defect, never transient-capable: blocked secret collection, missing
+    or expired credential, quota exhaustion, step-registry or
+    ci-operator breakage. These are never transient; file normally.
+    If a failure matches both a transient-capable signature and a
+    confirmed durable cause (e.g. quota exhaustion keeping pods
+    unschedulable by blocking node scale-up), the durable cause takes
+    precedence: classify by the cause, file normally.
+    Before filing, search DPTP for an existing open ticket covering the
+    same defect (build cluster, error class) and link it instead of
+    opening a duplicate. A recurring host problem is ONE DPTP ticket
+    with accumulating evidence, not one ticket per affected run.
 
 ### Known repo mappings (test source vs. import paths)
 
@@ -300,9 +361,12 @@ concrete outcome for the bucket:
   team, so a filed+owned ticket reaches `Tracked` -- no PR of yours is
   required; note that in the thread.
 - **Env/config/stability**: confirm a tracking issue exists -- unless the
-  Step 1 transient filter applies (single-occurrence build-farm flake,
-  no active platform incident), in which case a green re-run reaches
-  `Resolved` with no ticket. If the fix
+  Step 1 build-farm transient filter applies (no active platform
+  incident), in which case a green re-run reaches `Resolved` with no
+  ticket, and a still-failing recurring transient-capable signature goes
+  to `rosa-ci-watcher` instead of a DPTP ticket. A Step 1 active-incident
+  reference or a `rosa-ci-watcher` escalation counts as the tracking
+  record. If the fix
   is a config change you have grant to make (IAM policy file, saas file,
   step-registry config), open the PR yourself rather than only proposing it
   -- that reaches `Tracked` with a linked PR. If the fix belongs to another
