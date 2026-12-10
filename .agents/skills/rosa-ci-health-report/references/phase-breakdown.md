@@ -19,7 +19,13 @@ start/completion timestamps, Prow URL), keyed by `prow_job`, into the output
 file on the workspace (`/workspace/.work/health_history.json`). Those records
 never enter the report conversation — it ingests only the per-job aggregates
 and keeps no `phase_run_sample` itself. The **attribution goal** builds the
-sample on the workspace, from the collector's records joined to the registry,
+sample on the workspace, from the collector's records joined to the registry
+**as pinned at step 1b** — the workspace history file alone does not carry
+category membership or `informing` flags (a JSON job-list registry has
+neither), so the goal uses the same pinned registry the collection used;
+save it to the workspace during step 2 when the goal boundaries require it.
+A later registry could otherwise produce a different sample and fail the
+reconciliation below,
 **dropping records whose
 registry job is marked `informing: true`**: each record carries category ID,
 category display name, `prow_job`, build ID, terminal state, start/completion
