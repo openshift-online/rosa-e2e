@@ -834,8 +834,13 @@ if [[ "${ENABLE_PROXY}" == "true" ]]; then
     PROXY_SG_ID=$(aws ec2 create-security-group --region "${REGION}" \
       --group-name "${CLUSTER_NAME}-proxy-sg" --description "squid proxy for ${CLUSTER_NAME}" \
       --vpc-id "${VPC_ID}" --query 'GroupId' --output text)
-    aws ec2 authorize-security-group-ingress --region "${REGION}" --group-id "${PROXY_SG_ID}" \
-      --protocol tcp --port 3128 --cidr "${VPC_CIDR}" >/dev/null
+  fi
+  # Ensure the 3128 ingress rule exists — for a created group the authorize
+  # is fresh; for a reused group (either a previously failed authorize or a
+  # deleted rule) this restores it, treating an existing rule as success.
+  if ! aws ec2 authorize-security-group-ingress --region "${REGION}" --group-id "${PROXY_SG_ID}" \
+    --protocol tcp --port 3128 --cidr "${VPC_CIDR}" 2>&1 | grep -v "InvalidPermission.Duplicate" >/dev/null; then
+    echo "WARNING: could not ensure the proxy security group's 3128 ingress rule"
   fi
   PROXY_AMI=$(aws ssm get-parameters --region "${REGION}" \
     --names /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 \
