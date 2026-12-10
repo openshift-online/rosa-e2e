@@ -11,7 +11,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/iam v1.69.0
 	github.com/aws/aws-sdk-go-v2/service/kms v1.63.3
 	github.com/aws/aws-sdk-go-v2/service/route53 v1.73.3
-	github.com/onsi/ginkgo/v2 v2.34.0
+	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.44.0
 	github.com/openshift-eng/openshift-tests-extension v0.0.0-20261026111431-8782e72e5a1f
 	github.com/openshift-online/ocm-sdk-go v0.1.522
@@ -19,7 +19,7 @@ require (
 	k8s.io/api v0.37.3
 	k8s.io/apimachinery v0.37.3
 	k8s.io/client-go v0.37.3
-	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab
+	k8s.io/utils v0.0.0-20261203222508-229abab9d2c4
 )
 
 require (
