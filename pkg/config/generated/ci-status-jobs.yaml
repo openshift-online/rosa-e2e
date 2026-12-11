@@ -799,6 +799,14 @@ categories:
         gating: true
         labels:
           - managed-cluster-validating-webhooks
+      - name: AVO Promotion INT
+        prow_job: periodic-ci-openshift-aws-vpce-operator-main-rosa-hcp-mc-e2e-promotion-int
+        labels:
+          - aws-vpce-operator
+      - name: AVO Promotion STG
+        prow_job: periodic-ci-openshift-aws-vpce-operator-main-rosa-hcp-mc-e2e-promotion-stage
+        labels:
+          - aws-vpce-operator
       - name: RMO GCP INT
         prow_job: periodic-ci-openshift-route-monitor-operator-master-osd-gcp-e2e-promotion-int
         labels:
