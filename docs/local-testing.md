@@ -87,6 +87,24 @@ CONSOLE_CLIENT_SECRET=<client-secret> \
 Without external auth enabled at creation, the External Auth Provider spec skips gracefully, and
 `rosa create external-auth-provider` fails with "External authentication configuration is not enabled".
 
+## Provision a Cluster with FIPS
+
+FIPS is a **day-1, immutable** cluster property — it can only be enabled at
+create time (`rosa create cluster ... --fips`). HCP FIPS also requires etcd
+encryption with a customer-managed KMS ARN.
+
+`scripts/provision-e2e-cluster.sh` does not set `--fips` yet. For full
+steps (CI periodics, local Classic/HCP provision, rosa-e2e `Feature:FIPS`
+filters, and SRE operator e2e on FIPS), see
+[`fips-operator-testing.md`](fips-operator-testing.md).
+
+Quick local run against an existing FIPS cluster:
+
+```bash
+export OCM_TOKEN=$(ocm token) OCM_ENV=staging CLUSTER_ID=<fips-cluster-id>
+LABEL_FILTER="Feature:FIPS" make test
+```
+
 ## Provision a Cluster with KMS Encryption
 
 KMS encryption with a customer-managed key is a **day-1, immutable** HCP feature — EBS storage
