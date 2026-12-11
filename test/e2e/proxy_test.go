@@ -165,6 +165,12 @@ var _ = Describe("Proxy: Egress",
 			}
 			if bundle != "" {
 				GinkgoWriter.Printf("OCM reports an additional trust bundle is configured (%d-byte API value, content redacted server-side)\n", len(bundle))
+				if supplied == "" {
+					// Without a reference fingerprint the delivered bundle's
+					// identity cannot be verified — do not report a green spec
+					// on structure alone.
+					Skip("cannot verify the delivered trust bundle's identity: PROXY_TRUST_BUNDLE_FINGERPRINT is not set (the rosa-conf-proxy-trust-bundle step supplies it in CI)")
+				}
 			}
 
 			By("Initializing hosted cluster clients")
