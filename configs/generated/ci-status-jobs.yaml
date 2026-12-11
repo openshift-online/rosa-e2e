@@ -148,6 +148,8 @@ categories:
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-zero-egress
       - name: HCP Log Forwarding
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-log-forwarding
+      - name: HCP Proxy
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-proxy
       - name: HCP PrivateLink
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-privatelink
   - id: capa-e2e-stg
