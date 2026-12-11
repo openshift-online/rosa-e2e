@@ -45,7 +45,8 @@ var _ = Describe("ROSA HCP HostedCluster Health", labels.Critical, labels.Positi
 		Expect(ns).NotTo(BeNil(), "could not resolve HCP namespaces on MC")
 
 		By("Verifying HostedCluster CR in " + ns.HCNamespace)
-		Expect(verifiers.VerifyHostedClusterHealthy(ctx, tc.MCDynamicClient(), ns.HCNamespace, ns.ClusterName)).To(Succeed())
+		Expect(verifiers.VerifyHostedClusterHealthy(ctx, tc.MCDynamicClient(), ns.HCNamespace, ns.ClusterName)).
+			To(Succeed(), hostedClusterFailureDescription(tc))
 	})
 
 	It("should have healthy NodePool CRs", func(ctx context.Context) {
