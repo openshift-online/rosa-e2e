@@ -147,16 +147,31 @@ var _ = Describe("Proxy: Egress",
 		It("should deliver the additional trust bundle in-cluster", func(ctx context.Context) {
 			tc := framework.NewTestContext(cfg, conn)
 
-			By("Reading the cluster's additional trust bundle from OCM")
+			supplied := strings.TrimSpace(os.Getenv("PROXY_TRUST_BUNDLE_FINGERPRINT"))
+
+			By("Reading the cluster's additional trust bundle status from OCM")
 			resp, err := tc.Connection().ClustersMgmt().V1().Clusters().Cluster(cfg.ClusterID).Get().SendContext(ctx)
 			Expect(err).NotTo(HaveOccurred(), "getting cluster from OCM")
 			bundle := resp.Body().AdditionalTrustBundle()
-			if bundle == "" {
+			// OCM never returns the certificate through the API: the backend
+			// stores the literal "REDACTED" in its place ("we do not save the
+			// certificate in DB, neither show it in the api" —
+			// rosa-clusters-service), so the value only signals that a bundle
+			// is configured. The authoritative comparison is the fingerprint
+			// of the bundle the provision step supplied against the bundle
+			// actually delivered in-cluster.
+			if bundle == "" && supplied == "" {
 				Skip("cluster has no additional trust bundle configured (no dummy CA supplied to the provision step)")
 			}
-			ocmFingerprint, err := verifiers.CertFingerprint(bundle)
-			Expect(err).NotTo(HaveOccurred(), "fingerprinting the OCM trust bundle")
-			GinkgoWriter.Printf("OCM additional trust bundle fingerprint: %s\n", ocmFingerprint)
+			if bundle != "" {
+				GinkgoWriter.Printf("OCM reports an additional trust bundle is configured (%d-byte API value, content redacted server-side)\n", len(bundle))
+				if supplied == "" {
+					// Without a reference fingerprint the delivered bundle's
+					// identity cannot be verified — do not report a green spec
+					// on structure alone.
+					Skip("cannot verify the delivered trust bundle's identity: PROXY_TRUST_BUNDLE_FINGERPRINT is not set (the rosa-conf-proxy-trust-bundle step supplies it in CI)")
+				}
+			}
 
 			By("Initializing hosted cluster clients")
 			Expect(tc.InitHCClients()).To(Succeed())
@@ -190,13 +205,21 @@ var _ = Describe("Proxy: Egress",
 			Expect(delivered).NotTo(BeEmpty(), "the trustedCA ConfigMap has no certificate content")
 			inClusterFingerprint, err := verifiers.CertFingerprint(delivered)
 			Expect(err).NotTo(HaveOccurred(), "fingerprinting the in-cluster bundle")
-			Expect(inClusterFingerprint).To(Equal(ocmFingerprint),
-				"the in-cluster user CA bundle must match the OCM additional trust bundle")
+			GinkgoWriter.Printf("in-cluster user-ca-bundle fingerprint: %s\n", inClusterFingerprint)
 
-			By("Comparing against the supplied fingerprint when provided")
-			if supplied := strings.TrimSpace(os.Getenv("PROXY_TRUST_BUNDLE_FINGERPRINT")); supplied != "" {
-				Expect(ocmFingerprint).To(Equal(verifiers.NormalizeFingerprint(supplied)),
+			// Defensive cross-check for the (currently unreachable) case where
+			// OCM ever starts returning the real bundle: it must be the same
+			// certificate the cluster received.
+			if ocmFingerprint, err := verifiers.CertFingerprint(bundle); err == nil {
+				Expect(inClusterFingerprint).To(Equal(ocmFingerprint),
+					"the in-cluster user CA bundle must match the OCM additional trust bundle")
+			}
+
+			By("Comparing against the supplied fingerprint")
+			if supplied != "" {
+				Expect(inClusterFingerprint).To(Equal(verifiers.NormalizeFingerprint(supplied)),
 					"the delivered bundle must match the bundle the trust-bundle step supplied")
+				GinkgoWriter.Println("in-cluster user-ca-bundle matches the CI-supplied trust bundle fingerprint")
 			}
 		})
 

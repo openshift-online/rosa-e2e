@@ -804,6 +804,7 @@ fi
 PROXY_INSTANCE_ID=""
 PROXY_SG_ID=""
 BASTION_PUBLIC_ADDRESS=""
+PROXY_TRUST_BUNDLE_FINGERPRINT=""
 if [[ "${ENABLE_PROXY}" == "true" ]]; then
   echo ""
   echo "--- Creating squid proxy instance ---"
@@ -889,6 +890,7 @@ EOF
   fi
   openssl x509 -in "${SHARED_DIR:-/tmp}/bundle_file" -noout -fingerprint -sha256 2>/dev/null \
     | sed 's/^.*=//' > "${SHARED_DIR:-/tmp}/proxy_trust_bundle_fingerprint"
+  PROXY_TRUST_BUNDLE_FINGERPRINT=$(< "${SHARED_DIR:-/tmp}/proxy_trust_bundle_fingerprint")
   PRIVATE_ARGS="${PRIVATE_ARGS} --additional-trust-bundle-file ${SHARED_DIR:-/tmp}/bundle_file"
 fi
 
@@ -974,6 +976,7 @@ export FEATURE_PROXY=${ENABLE_PROXY}
 export PROXY_INSTANCE_ID=${PROXY_INSTANCE_ID}
 export PROXY_SG_ID=${PROXY_SG_ID}
 export BASTION_PUBLIC_ADDRESS=${BASTION_PUBLIC_ADDRESS}
+export PROXY_TRUST_BUNDLE_FINGERPRINT=${PROXY_TRUST_BUNDLE_FINGERPRINT}
 EOF
 
 echo ""
