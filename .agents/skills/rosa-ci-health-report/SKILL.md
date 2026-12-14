@@ -88,9 +88,17 @@ python3 scripts/collect_history.py \
   --out /workspace/.work/health_history.json
 ```
 
-Then read `/workspace/.work/health_history.json` (or the goal's returned
-stdout) and join it to the registry by `prow_job`. The script prints a compact
-per-job JSON summary — never raw HTML or logs. Options:
+Then bring the goal's per-job aggregates back into the conversation and join
+them to the registry by `prow_job`. With `--out` the script writes the full
+document to the file and prints nothing, so the goal extracts the aggregates
+from the file explicitly and returns only those — for example
+`jq '.jobs | map_values(del(.failed_runs_current, .last_failure.error))'`
+(or equivalent per-platform extraction) — never the file wholesale. The
+`failed_runs_current` records are **not**
+part of what the conversation ingests: they stay in
+`/workspace/.work/health_history.json` on the workspace for the phase-breakdown
+goal (see the collection contract for the exact shape). The script prints a
+compact per-job JSON summary — never raw HTML or logs. Options:
 
 - `--registry URL_OR_PATH` — registry YAML (needs PyYAML) **or** a JSON file
   that is just a list of `prow_job` names (`--job-list` as an alias). When
