@@ -33,9 +33,9 @@ RUN curl -sL https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/op
 
 # jq is only useful with libjq and libonig, so it is a named stage to keep the
 # binary and its libraries on one version.
-FROM registry.access.redhat.com/hi/jq:1.8@sha256:d5bd3168abe488fe035b3c5cb641995c613cd59a22f3c12c63dd96674c29b541 AS jq
+FROM registry.access.redhat.com/hi/jq:1.8@sha256:6779a7b667cf6a77fbbf2bcad6431ffdfecd22b97e7d1fc58e4276ee90d6f13f AS jq
 
-FROM registry.access.redhat.com/hi/core-runtime:2.43@sha256:9886d01388bed8403de717dceeb1deedcbab60f736c5f2547949231036284f60
+FROM registry.access.redhat.com/hi/core-runtime:2.43@sha256:b7819af70cb01a916d11ef82eacc435cfafeb567a074f2f6b2daa996672bcb68
 
 LABEL com.redhat.component="rosa-e2e" \
       name="rosa-e2e" \
