@@ -32,7 +32,7 @@ Gating vs informing per issue: fetch the generated job registry (URL below), fin
 | T+7 calendar days | still unresolved | Listed in the weekly-table section of the digest, with team names |
 | T+14 calendar days | still unresolved | Labeled `ci-consequence-eligible` + `[ci-ladder]` comment on the issue (consequence mechanics are ROSAENG-75798, not this task) |
 
-Marker-backed rungs (T+2, T+14) fire once per issue: before acting, check the issue's comments for an existing `[ci-ladder] T+<N>` marker and skip if present; when one acts, record it as a Jira comment starting with `[ci-ladder] T+<N> <date>` so the audit trail lives on the issue. Digest-listing rungs (T+1 reminder, T+3/T+5 flag, T+7 weekly table, T+2 retries) act on every pass their condition holds, subject to the selection rules in Step 3.
+Marker-backed rungs (T+2, T+14) fire once per issue: before acting, check the issue's comments for an existing `[ci-ladder] T+<N>` marker and skip if present; when one acts, record it as a Jira comment starting with `[ci-ladder] T+<N> <date>` so the audit trail lives on the issue. Digest-listing rungs (T+1 reminder, T+3/T+5 flag, T+7 weekly table, T+2 retries) act on every pass their condition holds, subject to the selection rules in Step 3; the T+7 weekly table posts its full rows on Mondays only (Step 4), contributing the Summary count on every pass.
 
 ## Step 1: Gather data
 
@@ -76,7 +76,7 @@ For every issue from the query, compute:
 For each issue, check each rung below; the `[ci-ladder]` comment markers (T+2 and T+14 only) are the fired-state record. One pass can act on several rungs for the same issue, with these rules:
 
 - A still-`New` issue past T+2 business days with no `T+2` marker gets the escalation **even if it has also aged into T+7, T+14, or both**: an undelivered T+2 retries on every pass until its ping succeeds and the marker posts. The weekly-table listing never replaces or suppresses it.
-- The T+3/T+5 watcher flag and the T+7 weekly-table listing post no markers and act on every pass while their conditions hold; they never count as a fired rung.
+- The T+3/T+5 watcher flag and the T+7 weekly-table listing post no markers and never count as a fired rung; the watcher flag acts on every pass while its condition holds, while the weekly table posts its full rows on Mondays only and contributes the Summary count on every pass.
 - For a still-`New` issue, T+1 and T+2 are mutually exclusive: once T+2 applies, do not also send the T+1 reminder.
 
 - **T+1 reminder** (`send_message` to the team's `slack_channel` if set; skip silently if not): one line, issue link, "filed {N} business day(s) ago, still unacked". Do not mention individuals at this rung.
@@ -96,32 +96,29 @@ Never: transition an issue's status, resolve or close issues, edit summaries/des
 
 ## Step 4: Digest
 
-Compose ONE digest and post it with `send_response()`:
+Compose ONE compact digest and post it with `send_response()`. The digest is a daily signal for a shared channel, not a report: counts first, at most 3 example links per section, and a Jira filter link for the full list. Target under 30 lines; never split the digest across multiple top-level messages, no matter how much content a section holds. The audit trail lives on the issues themselves (marker comments, labels), not in the channel.
 
 ```
-:ladder: *CI permafail ladder — {DATE}*
+:ladder: *CI permafail ladder — {DATE}* — {N} open [ci-failure] issues
 
-*Ack overdue (T+2):*
-- {issue link} — {team name}, filed {date}, escalation pinged: {person}
+*Summary:* {N} T+1 reminders · {N} T+2 escalations delivered · {N} triage overdue (T+3/T+5) · {N} consequence-eligible (T+14) · {N} open 7+ days · {N} unrouted · {N} pings not delivered
 
-*Triaged overdue (gating T+3 / informing T+5):*
-- {issue link} — {team name}, acked {date}, awaiting classification (CI Watcher)
+*Ack overdue (T+2) delivered:* {up to 3 links, "{team}, escalation pinged {person}"}, +{N} more: {filter link}. When a delivered ping's marker write failed: "{N} marker writes failed after delivery (may re-fire next pass): {up to 3 links}, full list: {filter link}"
 
-*Reminders sent (T+1):* {N}
-*Consequence-eligible (T+14):* {issue links, or "none"}
+*Triaged overdue (gating T+3 / informing T+5, CI Watcher):* {up to 3 links with team}, +{N} more: {filter link}
 
-*Weekly table (open 7+ calendar days):*
-| Team | Issue | Age | State |
-|------|-------|-----|-------|
+*Pings not delivered:* one line per failed channel naming the channel and its send error (covering that channel's remaining issues), plus one line per other reason (unrouted T+2 escalation so no channel, ping cap reached); each line carries the count, up to 3 example links tagged T+1 or T+2 (the ping cap applies to both rungs), and a `key in` filter for its full set; unreachable T+1 reminders skip silently (Step 3) and never appear here; T+2 escalations here retry next pass
 
-*Unrouted:* {issue links with a note to fix the registry routing, or "none"}
+*Unrouted:* {N} issues have no matching registry category; routing fix needed. Oldest: {up to 3 links}, full list: {`key in` filter}
 
-*Pings not delivered:* {issue links and the reason, T+2 rungs that will re-fire next pass, or "none"}
-
-*Scan coverage:* {only when the scan stopped early: "covered the oldest {N} open issues; newer issues not examined", plus the reason (200-issue cap reached, or paging could not advance past {minute} because more than 50 issues share it) — a backlog state the CI Watcher should address}
+*Scan coverage:* {only when the scan stopped early: "covered the oldest {N} open issues; newer issues not examined", plus the reason (200-issue cap reached, paging could not advance past {minute}, or a paging query failed after its retry) — a backlog state the CI Watcher should address; note that the weekly-table filter includes these unexamined issues}
 ```
 
-Only include sections that have content. The weekly-table section appears only when at least one issue is 7+ calendar days old (it is the raw material for the weekly review, ROSAENG-75800).
+- The Summary line carries the counts for T+1 reminders and T+14 consequence-eligible; do not list their issues (every T+14 issue already has a marker comment and the label, and every T+1 reminder was posted in its team channel). Exception: when a T+14 write failed (the label write failed, or the label succeeded but the marker comment failed) or the marker-write circuit breaker skipped issues, list those failures in the Summary section grouped by failure reason (label write failed, marker write failed, circuit breaker skip), one line per group with the count, up to 3 example links, and a `key in (...)` filter for the complete affected set (Step 3 requires the digest to carry every failure and its reason; these rungs retry next pass).
+- Filter links: `https://redhat.atlassian.net/issues/?jql={URL-encoded JQL}`. Build a `key in (...)` filter from the exact set the pass classified wherever the condition is not expressible as a JQL predicate (business-day deadlines, marker state, write failures): T+2 uses the keys of the escalations **delivered this pass** (the 10-ping cap bounds the list), T+2 marker-write failures use the delivered-but-unmarked keys, triage-overdue uses the keys of issues past their T+3/T+5 deadline, and each T+14 failure group, each Pings-not-delivered line, and the unrouted section use their complete affected sets. The weekly-table filter stays a simple predicate, `... AND created < startOfDay(-6d)` (covers the entire seventh calendar day), since its condition is calendar-day; it deliberately includes issues past the scan cap when the scan stopped early — the Summary counts only examined issues, the filter exposes the true backlog, and the Scan coverage line flags that boundary. Build the filter even when a section fits in 3 links; it is the section's "full list" pointer.
+- Weekly table (raw material for the weekly review, ROSAENG-75800): post the table only on Mondays; on other days the Summary count "open 7+ days" is all this section contributes. When it posts, cap it at 15 rows (oldest first) and end with a filter-link line (`... AND created < startOfDay(-6d)`, URL-encoded) rather than listing everything.
+- Omit the acked date in a triage-overdue line when Jira did not return it; do not mention missing fields in the digest.
+- Only include sections that have content.
 
 If the query returns zero issues, call `no_action_required()` — do not post an empty digest.
 
