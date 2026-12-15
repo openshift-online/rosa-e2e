@@ -9,10 +9,13 @@ busy channel.
 - A `Source:` line referencing ci-status-jobs.yaml
 - A "Key issues needing attention" section
 - Per-job breakdowns or job names (those go in threaded replies)
-- Per-job detail for categories with no Prow run data — their summary lines
-  carry only the `:white_circle: no runs` form; the complete category
-  breakdown reply adds the state markers `no runs`, `unavailable`, `partial` or
-  `informing only` per that section
+- Per-job detail for categories with no Prow run data — a non-informing no-data
+  category's summary line carries only the `:white_circle: no runs` (or
+  `:white_circle: … N/A (data unavailable)`) form, and informing-only categories
+  have no summary line at all: they move to the thread (see the category-list
+  rules below). The complete category breakdown reply carries every category and
+  adds the state markers `no runs`, `unavailable`, `partial` or `informing only`
+  per that section
 
 **If all categories >= 80%**: skip failure analysis, not reconciliation.
 Proceed to step 6 (write handoff artifact), then step 7 (shared drift/failure
@@ -89,17 +92,20 @@ coincides with the band order.
   from the more-than-half-missing warning in Constraints. Canonical footer
   clause order: skipped-category count · partial data · complete-breakdown
   pointer · Sippy · Prow · Dashboard · `Registry drift:`.
-- **Complete-breakdown pointer.** The summary always carries one line per
-  configured category — the overflow rule sheds per-category links, not lines.
-  Append `full breakdown in thread ({total} categories)` to the footer in its
-  canonical position — where `{total}` is the number of categories in the pinned
-  registry — and compose the complete category breakdown reply (see
-  [category-breakdown.md](category-breakdown.md)) whenever the overflow rule shed
-  any per-category `(jobs)` link, or the oversized-registry last resort moved a
-  line to the thread: the breakdown reply lists every category in registry order
-  **with** its link, so the click-through the inline lines shed stays reachable.
-  Omit the clause and the reply when every inline line kept its link — the inline
-  list is then the complete view.
+- **Complete-breakdown pointer.** The summary carries one line per configured
+  category except informing-only ones (see the category-list rules below); the
+  overflow rule sheds per-category links, not lines. Append `full breakdown in
+  thread ({total} categories)` to the footer in its canonical position — where
+  `{total}` is the number of categories in the pinned registry — and compose the
+  complete category breakdown reply (see
+  [category-breakdown.md](category-breakdown.md)) whenever any informing-only
+  category was held out of the inline list, the overflow rule shed any
+  per-category `(jobs)` link, or the oversized-registry last resort moved a line
+  to the thread: the breakdown reply lists every category in registry order
+  **with** its link, so the held-out informing-only categories and any shed
+  click-through stay reachable. Omit the clause and the reply only when the inline
+  list already is the complete view — no informing-only category exists and every
+  inline line kept its link.
 - `*Informing:*` is a count-only rollup for `informing: true` jobs with data
   ({passing}/{total}, no percentage, no trend — they are excluded from every
   rate). Omit the line entirely when no informing jobs have data.
@@ -118,6 +124,17 @@ coincides with the band order.
   build; a category whose current window is incomplete is not "no runs" (its
   unknown data counts toward the footer's partial-data clause, and its line
   carries the `N/A (data unavailable)` rate form instead).
+- **Informing-only categories are not listed inline.** A category whose jobs are
+  all `informing: true` — so it has no rate population and step 3 resolves it to
+  `N/A (0/0)` with the `informing only` marker — is left out of the first
+  message's category list entirely and appears only in the complete category
+  breakdown thread reply. These pre-GA project categories are already represented
+  in the headline `*Informing:*` rollup, so keeping their per-category lines out
+  of the channel message removes noise without losing them; their presence
+  triggers the complete-breakdown pointer and reply (above) even when no
+  per-category link was shed. This holds for informing-**only** categories: a
+  category with any non-informing job keeps its normal green/yellow/red line
+  inline, and a non-informing `no runs` white line stays inline as above.
 - For yellow/red categories, add a **short** inline note after the trend field
   (e.g., `-- AMD64 & E2E at 40%`, `-- stale since Jun 17`, `-- 1 run in 30d`).
   Keep notes under 40 characters.
@@ -162,25 +179,29 @@ because silence is not a report.
 6. No `0%` stands in for a zero denominator, no `0/0` stands in for an
    incomplete window, and no trend emoji is printed unless both windows are
    complete.
-7. Every category — with data or with none — has its own line with its own
-   emoji, rate (or `no runs`), trend field on lines with data (no-run lines
-   omit it, per the `:white_circle: … no runs` form) and `(jobs)` link (unless
-   the overflow rule shed it), ordered green, yellow, red, white — every
-   configured category present inline; the footer is the last line.
+7. Every category except informing-only ones — with data or with none — has its
+   own line with its own emoji, rate (or `no runs`), trend field on lines with
+   data (no-run lines omit it, per the `:white_circle: … no runs` form) and
+   `(jobs)` link (unless the overflow rule shed it), ordered green, yellow, red,
+   white; informing-only categories appear only in the thread breakdown reply, not
+   inline. The footer is the last line.
 8. The summary is within the 2900-character budget in Constraints, or the
    overflow rule below has shed per-category links (green/yellow/white first,
    red last) to bring it within budget while every category line remains. Only
    the oversized-registry last resort may move a line to the thread.
 9. The inline list carries exactly one line per configured category of the
-   pinned registry. When the overflow rule shed any per-category link — or the
-   last-resort fallback moved a line — the footer carries the complete-breakdown
-   pointer and the complete category breakdown reply is composed, so every
-   category and every per-category link stays reachable.
+   pinned registry except informing-only ones. When any informing-only category
+   was held out, the overflow rule shed any per-category link, or the last-resort
+   fallback moved a line, the footer carries the complete-breakdown pointer and
+   the complete category breakdown reply is composed, so every category and every
+   per-category link stays reachable.
 
 Never satisfy a failing item by deleting a required line. **Overflow rule — shed
 links, keep every category inline.** Category lines live in the first message,
-and every configured category keeps its own line there: overflow never moves a
-category to the thread. The summary targets **2900 characters** — a safe margin
+and every configured category except informing-only ones keeps its own line
+there: overflow never moves a category to the thread (informing-only categories
+are held out by the category-list rules above, not by the overflow rule). The
+summary targets **2900 characters** — a safe margin
 under Slack's ~3000-character single-message ceiling, past which a reply is
 truncated. Compose every category line with its `(<prow_filter|jobs>)` link,
 then, if the draft exceeds 2900 characters, reclaim space by dropping the
@@ -251,16 +272,17 @@ draft summary, verify every checklist item against the draft as delivered text
    pass rate descending then name. The delivered order must NOT equal the
    registry's category order unless the two coincide by chance —
    registry-order output is the single most common violation of this rule. Every
-   configured category appears inline (the overflow rule sheds links, not lines);
-   no-data categories appear as `:white_circle: … no runs` lines, not only a
-   footer count. Only the oversized-registry last resort may move a line to the
-   breakdown reply instead.
-3. Check the overflow result: every configured category has its own line inline.
-   If any per-category link was shed, red links are the last shed, the footer's
-   complete-breakdown pointer is present, and the breakdown reply carries every
-   category with its link. Only in the last-resort fallback may a line be absent
-   inline — and then no yellow or red line is absent while a green or white line
-   remains, and every moved category appears in the breakdown reply.
+   configured category except informing-only ones appears inline (the overflow
+   rule sheds links, not lines); non-informing no-data categories appear as
+   `:white_circle: … no runs` lines, not only a footer count. Informing-only
+   categories appear only in the breakdown reply, never inline.
+3. Check the overflow result: every configured category except informing-only
+   ones has its own line inline. If any informing-only category was held out, or
+   any per-category link was shed, the footer's complete-breakdown pointer is
+   present and the breakdown reply carries every category with its link (red links
+   are the last shed). Only in the last-resort fallback may a non-informing line
+   be absent inline — and then no yellow or red line is absent while a green or
+   white line remains, and every moved category appears in the breakdown reply.
 4. Check mechanics: real emoji rendered (no `:white_check_mark:`-style
    shortcodes left as literal text), footer clauses in canonical order, no `0%`
    for a zero denominator, `N/A` forms intact, informing jobs excluded from

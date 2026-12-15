@@ -2,32 +2,36 @@
 
 This section is additive. It changes no pass rate, trend, window-completeness
 or gating definition, no top-level format rule, no failure-analysis gate, no
-handoff artifact field, and no remediation behaviour. It carries every
-configured category's per-category `(jobs)` link when the summary's overflow rule
-shed those links, and — in the oversized-registry last resort only — carries any
-category line moved out of the summary. The summary's size budget is paid for in
-click-through placement first, and in category coverage only in that last resort,
-never silently.
+handoff artifact field, and no remediation behaviour. It is where informing-only
+categories live (the summary holds them out entirely), where every configured
+category's per-category `(jobs)` link lives when the summary's overflow rule shed
+those links, and — in the oversized-registry last resort only — where any category
+line moved out of the summary lives. The summary's size budget is paid for in
+informing-only placement and click-through placement first, and in category
+coverage only in that last resort, never silently.
 
 ## When it is required
 
-**The first message is the full breakdown.** Every configured category of the
-pinned registry gets its own summary line — categories with data, and no-run
-categories as visible `:white_circle:` lines. Compose this reply when the
-overflow rule shed any per-category `(jobs)` link from the summary — then it
-carries every category **with** its link, so the click-through the inline lines
-shed stays reachable — or, in the oversized-registry last resort only, when a
-category line was moved out of the summary. When every inline line kept its link,
-the inline list *is* the complete view: emit no reply and no footer pointer —
-never compose this reply as a duplicate of a complete summary.
+**This reply is the full breakdown.** It always lists every configured category
+of the pinned registry, including the informing-only categories the summary holds
+out. Compose it whenever any informing-only category exists (the summary never
+lists those inline, so the thread is where they appear), or the overflow rule shed
+any per-category `(jobs)` link from the summary — then it carries every category
+**with** its link, so the click-through the inline lines shed stays reachable — or,
+in the oversized-registry last resort only, when a category line was moved out of
+the summary. Only when none of those hold — no informing-only category exists and
+every inline line kept its link — is the inline list the complete view: emit no
+reply and no footer pointer, and never compose this reply as a duplicate of a
+complete summary.
 
 A run that qualifies for scheduled silence has no report and therefore no
 breakdown. Never compose this reply, or its footer pointer, to defeat the
 scheduled silence of `no_action_required()`.
 
-The reply lives in the thread only as the overflow fallback, so the character
-budget costs per-category click-through placement first, and category coverage
-only in the oversized-registry last resort — never silently.
+The reply lives in the thread as the home for informing-only categories and as
+the overflow fallback, so the character budget costs informing-only placement and
+per-category click-through placement first, and category coverage only in the
+oversized-registry last resort — never silently.
 
 ## Rows
 
