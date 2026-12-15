@@ -12,6 +12,11 @@ The canonical doc set for the weekly CI Watcher rotation - role, daily runbook, 
 
 - [`ci-watcher/`](ci-watcher/README.md)
 
+## CI Jira References
+
+- [`ci-permafail-ladder.md`](ci-permafail-ladder.md) - how the permafail ladder enforces ack and triage deadlines on `ci-failure` issues
+- [`ci-labels.md`](ci-labels.md) - the full ROSA CI label taxonomy and triage classification labels
+
 ## Running and Debugging the Suite
 
 - [`ci-setup.md`](ci-setup.md) - running the suite in OpenShift CI (Prow)
