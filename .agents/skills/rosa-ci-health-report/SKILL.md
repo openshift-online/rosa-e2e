@@ -12,10 +12,12 @@ staying silent and posting the required summary — never between the required
 summary and an abbreviated one. When a report is delivered, the header line plus
 the `*Gating:*` and `*Non-gating:*` rollup lines are the floor it may shrink to
 (see [channel-response.md](references/channel-response.md)); brevity drops
-optional detail, never those lines. Brevity also never costs a category its
-figures: when the per-category list does not fit the summary, green lines give
-way first and the trimmed remainder moves into the thread rather than losing
-categories. Only expand into detail when something needs attention. When
+optional detail, never those lines. Brevity also never costs a category its line
+or its figures: every configured category keeps its own line in the first
+message, and when the per-category list does not fit the summary the per-category
+`(jobs)` links are shed — green/yellow/white first, red last — rather than moving
+any category into the thread. Only expand into detail when something needs
+attention. When
 nothing merits a report at all, retain scheduled silence (step 7 and
 Constraints) rather than shrinking the report below that floor.
 
@@ -157,21 +159,25 @@ remediation follow-ups all consume it.
 
 ## Constraints
 
-- Keep the top-level summary under 1200 characters — except step 4's
-  irreducible headline-block-plus-footer floor, which is delivered as it
-  stands. The message should be a scannable scoreboard, not a report. All
-  detailed analysis goes in threaded replies.
+- Keep the top-level summary within 2900 characters — a safe margin under
+  Slack's ~3000-character single-message ceiling, past which a reply is
+  truncated — except step 4's irreducible headline-block-plus-footer floor,
+  which is delivered as it stands. The message is a scannable scoreboard of every
+  configured category, one line each; all detailed per-job analysis goes in
+  threaded replies.
 - Every delivered summary contains the mandatory headline block: the header
   line plus `*Gating:*` and `*Non-gating:*` directly beneath it. Brevity, an
   all-green run, a zero denominator, missing comparison history and the
   character limit are all reasons to shorten *fields and notes*, never reasons
   to omit those lines. Run the pre-delivery structural checklist in step 4
   before composing the response.
-- A delivered report never leaves a configured category out of both the
-  summary and the thread. When the summary cannot carry one line per
-  configured category, the complete category breakdown reply carries every one
-  of them, and the footer points at it. Trimming selects by health band —
-  green lines first, then white lines — and never drops a yellow or red line
+- A delivered report shows every configured category as its own line in the
+  first message. The overflow rule keeps the summary within budget by shedding
+  per-category `(jobs)` links (green/yellow/white first, red last), not by moving
+  categories to the thread; when any link is shed, the complete category
+  breakdown reply carries every category with its link and the footer points at
+  it. Only an oversized registry whose bare lines exceed the Slack ceiling falls
+  back to moving the healthiest bands to the thread, never a yellow or red line
   while a healthier one remains.
 - Never add sections, headers, or bullet lists below the category lines. The
   only thing after the last category line is the footer, which may contain the

@@ -1,30 +1,31 @@
 # Step 6: Write handoff artifact
 
 **Before** calling `send_response()`, write a YAML handoff artifact for the
-remediation follow-ups. This step runs even if all categories are green (the
-remediation follow-up uses the artifact for PR shepherding of previously opened
-PRs).
+remediation follow-ups. This step runs even if all categories are green (step 7
+uses the artifact for PR shepherding of previously opened PRs).
 
-**Artifact location:** Push to the bot's fork of `openshift-online/rosa-e2e`
-at path `.chai-bot/reports/daily_health_latest.yaml`.
+**Artifact location:** Write to the run's **workspace**, co-located with the
+collector output from step 2, at `/workspace/.work/daily_health_latest.yaml`.
+This is the same private workspace volume that already holds
+`health_history.json` and its `failed_runs_current` records (see
+[collect-history.md](collect-history.md) and the SKILL's "Collection script"
+section). Keep the artifact there — **never push it to a public repository.**
+The artifact carries per-job `diagnosis`, `failure_summary`, `failing_tests` and
+log excerpts derived from CI build artifacts reachable only through authorized
+tools; publishing those to any public location — including the bot's fork of the
+public `openshift-online/rosa-e2e` — would expose non-public evidence, which
+step 7's public-source-only rule forbids. Step 7 runs inline on this same
+workspace and reads the file directly from this path, so no fork, clone, commit
+or SHA pinning is needed.
 
 **Steps:**
-1. Call `priv_scm_ensure_fork("github.com", "openshift-online/rosa-e2e")` to
-   ensure the bot's fork exists and get the fork repo path. Store the fork repo
-   path — you will need it in step 7 for the follow-up description.
-2. Compose the YAML artifact (schema below).
-3. Use a workspace to clone the fork, write the file, commit, and push to the
-   fork's default branch.
-4. Verify the push succeeded. If cloning, committing, or pushing fails, include
-   a warning in the top-level response delivered by step 7: ":warning: Handoff
-   artifact write failed — remediation will not run today." Do NOT call
-   `no_action_required()` without a successful push — the artifact is required
-   for the remediation follow-ups.
-5. After a successful push, capture the commit SHA (e.g., from
-   `git rev-parse HEAD`). Store the SHA — it will be embedded in the follow-up
-   description so the remediation reads the artifact at this exact commit,
-   avoiding race conditions if a concurrent run overwrites
-   `daily_health_latest.yaml` during the follow-up delay.
+1. Compose the YAML artifact (schema below).
+2. Write it to `/workspace/.work/daily_health_latest.yaml` on the workspace.
+3. Verify the write succeeded — the file exists at that path and parses as YAML.
+   If writing fails, include a warning in the top-level response delivered by
+   step 7: ":warning: Handoff artifact write failed — remediation will not run
+   today." Do NOT call `no_action_required()` without a successful write — the
+   artifact is required for the remediation follow-ups.
 
 **YAML schema:**
 
