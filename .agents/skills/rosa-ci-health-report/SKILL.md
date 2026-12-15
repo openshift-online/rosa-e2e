@@ -13,11 +13,12 @@ summary and an abbreviated one. When a report is delivered, the header line plus
 the `*Gating:*` and `*Non-gating:*` rollup lines are the floor it may shrink to
 (see [channel-response.md](references/channel-response.md)); brevity drops
 optional detail, never those lines. Brevity also never costs a category its line
-or its figures: every configured category keeps its own line in the first
-message, and when the per-category list does not fit the summary the per-category
-`(jobs)` links are shed — green/yellow/white first, red last — rather than moving
-any category into the thread. Only expand into detail when something needs
-attention. When
+or its figures: every configured category except informing-only ones keeps its
+own line in the first message (informing-only categories — all jobs
+`informing: true` — move to the thread breakdown instead), and when the
+per-category list does not fit the summary the per-category `(jobs)` links are
+shed — green/yellow/white first, red last — rather than moving any category into
+the thread. Only expand into detail when something needs attention. When
 nothing merits a report at all, retain scheduled silence (step 7 and
 Constraints) rather than shrinking the report below that floor.
 
@@ -172,13 +173,16 @@ remediation follow-ups all consume it.
   to omit those lines. Run the pre-delivery structural checklist in step 4
   before composing the response.
 - A delivered report shows every configured category as its own line in the
-  first message. The overflow rule keeps the summary within budget by shedding
-  per-category `(jobs)` links (green/yellow/white first, red last), not by moving
-  categories to the thread; when any link is shed, the complete category
-  breakdown reply carries every category with its link and the footer points at
-  it. Only an oversized registry whose bare lines exceed the Slack ceiling falls
-  back to moving the healthiest bands to the thread, never a yellow or red line
-  while a healthier one remains.
+  first message, except informing-only categories (all jobs `informing: true`),
+  which move to the complete category breakdown thread reply — they are already
+  represented in the headline `*Informing:*` rollup. The overflow rule keeps the
+  summary within budget by shedding per-category `(jobs)` links
+  (green/yellow/white first, red last), not by moving categories to the thread;
+  when any link is shed, or any informing-only category is held out, the complete
+  category breakdown reply carries every category with its link and the footer
+  points at it. Only an oversized registry whose bare lines exceed the Slack
+  ceiling falls back to moving the healthiest bands to the thread, never a yellow
+  or red line while a healthier one remains.
 - Never add sections, headers, or bullet lists below the category lines. The
   only thing after the last category line is the footer, which may contain the
   one concise actionable/materially incomplete drift clause allowed by step 4;
