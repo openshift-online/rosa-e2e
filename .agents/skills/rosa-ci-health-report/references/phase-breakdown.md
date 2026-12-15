@@ -13,17 +13,20 @@ create a phase reply or attachment to defeat the scheduled silence of
 
 ## Reuse the report sample
 
-During step 2, the collection script returns, for the current seven-day window,
+During step 2, the collection script writes, for the current seven-day window,
 the record of every **failed** run it counted (build ID, terminal state,
-start/completion timestamps, Prow URL), keyed by `prow_job`. Join those records
-to the registry to build the `phase_run_sample`, **dropping records whose
+start/completion timestamps, Prow URL), keyed by `prow_job`, into the output
+file on the workspace (`/workspace/.work/health_history.json`). Those records
+never enter the report conversation — it ingests only the per-job aggregates
+and keeps no `phase_run_sample` itself. The **attribution goal** builds the
+sample on the workspace, from the collector's records joined to the registry,
+**dropping records whose
 registry job is marked `informing: true`**: each record carries category ID,
 category display name, `prow_job`, build ID, terminal state, start/completion
 timestamps, and Prow URL. Deduplicate it by `(category, prow_job, build ID)` —
 a job listed under two categories contributes its failed runs to each category
 that lists it, exactly as step 3 counts it in each category's rate, so both
-categories keep reconciling — and pass that exact sample to the phase
-follow-up. The follow-up's totals row counts each build once (deduplicated by
+categories keep reconciling — and compute from exactly that sample. The follow-up's totals row counts each build once (deduplicated by
 `(prow_job, build ID)`), matching the overall report population. Passed runs
 contribute no records — their
 counts come from the step 2 aggregates — and the follow-up's per-category Passed
@@ -47,8 +50,10 @@ On a report run, the sample's artifacts are too large to inspect in the
 report conversation. Delegate the attribution to a Remote Workspace goal — on
 the same workspace as the step 2 collection, whose
 `/workspace/.work/health_history.json` persists on the workspace volume
-(`/tmp` does not survive pod replacement) — passing it the sample, or the
-collector's failed-run records it was built from. The goal follows the rules
+(`/tmp` does not survive pod replacement). The goal reads the collector's
+failed-run records directly from that file and builds the sample there; the report
+conversation passes no sample and no records, because it never ingested them (it
+holds only the per-job aggregates). The goal follows the rules
 below with the phase mapping and returns per-job
 Setup/Test-execution/Cleanup/Unknown counts; the report conversation keeps no
 `phase_run_sample` and fetches no per-run artifacts itself. A local advisory

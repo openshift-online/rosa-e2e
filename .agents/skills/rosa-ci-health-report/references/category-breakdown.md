@@ -2,28 +2,32 @@
 
 This section is additive. It changes no pass rate, trend, window-completeness
 or gating definition, no top-level format rule, no failure-analysis gate, no
-handoff artifact field, and no remediation behaviour. It only guarantees that a
-delivered report shows every configured category somewhere, and that the
-summary's size cap is paid for in placement rather than in coverage.
+handoff artifact field, and no remediation behaviour. It carries every
+configured category's per-category `(jobs)` link when the summary's overflow rule
+shed those links, and — in the oversized-registry last resort only — carries any
+category line moved out of the summary. The summary's size budget is paid for in
+click-through placement first, and in category coverage only in that last resort,
+never silently.
 
 ## When it is required
 
 **The first message is the full breakdown.** Every configured category of the
 pinned registry gets its own summary line — categories with data, and no-run
-categories as visible `:white_circle:` lines — so a complete report needs no
-threaded breakdown at all. Compose this reply **only** when the overflow rule
-trimmed category lines out of the summary: it exists to carry the trimmed
-remainder, nothing else. When every configured category already has its own
-summary line, the inline list *is* the complete view: emit no reply and no
-footer pointer — never compose this reply as a duplicate of a complete
-summary.
+categories as visible `:white_circle:` lines. Compose this reply when the
+overflow rule shed any per-category `(jobs)` link from the summary — then it
+carries every category **with** its link, so the click-through the inline lines
+shed stays reachable — or, in the oversized-registry last resort only, when a
+category line was moved out of the summary. When every inline line kept its link,
+the inline list *is* the complete view: emit no reply and no footer pointer —
+never compose this reply as a duplicate of a complete summary.
 
 A run that qualifies for scheduled silence has no report and therefore no
 breakdown. Never compose this reply, or its footer pointer, to defeat the
 scheduled silence of `no_action_required()`.
 
 The reply lives in the thread only as the overflow fallback, so the character
-limit costs placement, never coverage.
+budget costs per-category click-through placement first, and category coverage
+only in the oversized-registry last resort — never silently.
 
 ## Rows
 

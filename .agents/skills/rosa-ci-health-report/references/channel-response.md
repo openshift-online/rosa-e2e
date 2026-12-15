@@ -89,16 +89,17 @@ coincides with the band order.
   from the more-than-half-missing warning in Constraints. Canonical footer
   clause order: skipped-category count · partial data · complete-breakdown
   pointer · Sippy · Prow · Dashboard · `Registry drift:`.
-- **Complete-breakdown pointer.** Whenever the summary's category lines do not
-  carry exactly one line per configured category of the pinned registry —
-  because the overflow rule trimmed green or white lines, or for any other
-  reason — append `full breakdown in thread ({total} categories)` to the footer
-  in its canonical position, where `{total}` is the number of categories in the
-  pinned registry, and compose the complete category breakdown reply (see
-  [category-breakdown.md](category-breakdown.md)). This clause replaces the
-  former `+{N} more categories` clause: a count of what is missing is not a
-  route to it. Omit the clause only when the inline list already is the
-  complete view.
+- **Complete-breakdown pointer.** The summary always carries one line per
+  configured category — the overflow rule sheds per-category links, not lines.
+  Append `full breakdown in thread ({total} categories)` to the footer in its
+  canonical position — where `{total}` is the number of categories in the pinned
+  registry — and compose the complete category breakdown reply (see
+  [category-breakdown.md](category-breakdown.md)) whenever the overflow rule shed
+  any per-category `(jobs)` link, or the oversized-registry last resort moved a
+  line to the thread: the breakdown reply lists every category in registry order
+  **with** its link, so the click-through the inline lines shed stays reachable.
+  Omit the clause and the reply when every inline line kept its link — the inline
+  list is then the complete view.
 - `*Informing:*` is a count-only rollup for `informing: true` jobs with data
   ({passing}/{total}, no percentage, no trend — they are excluded from every
   rate). Omit the line entirely when no informing jobs have data.
@@ -131,8 +132,11 @@ coincides with the band order.
   footer; details belong in the threaded drift reply. Stay within the summary
   limit and do not add a drift section below category lines.
 - Append a small `(<prow_filter_url|jobs>)` link at the end of each category
-  line using the `prow_filter` URL from ci-status-jobs.yaml. This lets readers
-  click through to the Prow job-history for that category.
+  line using the `prow_filter` URL from ci-status-jobs.yaml, so readers can click
+  through to the Prow job-history for that category. These links are the summary's
+  largest adjustable cost (~125 characters each); the overflow rule below sheds
+  them — green/yellow/white first, red last — to keep every category line in the
+  first message when the draft exceeds the budget.
 - Do NOT repeat category details in a separate section below the list.
 
 **Pre-delivery structural checklist (summary):** run this immediately before
@@ -160,46 +164,79 @@ because silence is not a report.
    complete.
 7. Every category — with data or with none — has its own line with its own
    emoji, rate (or `no runs`), trend field on lines with data (no-run lines
-   omit it, per the `:white_circle: … no runs` form) and `(jobs)` link, ordered
-   green, yellow, red, white, subject to the overflow rule; the footer is the
-   last line.
-8. The summary is under the character limit in Constraints, or has been trimmed
-   by the overflow rule below with every yellow and red line still present. If
-   it is over and a category line is still emitted, apply that rule.
-9. Either the inline list carries exactly one line per configured category of
-   the pinned registry, or the footer carries the complete-breakdown pointer
-   and the complete category breakdown reply is composed. No configured
-   category is absent from both the summary and the thread.
+   omit it, per the `:white_circle: … no runs` form) and `(jobs)` link (unless
+   the overflow rule shed it), ordered green, yellow, red, white — every
+   configured category present inline; the footer is the last line.
+8. The summary is within the 2900-character budget in Constraints, or the
+   overflow rule below has shed per-category links (green/yellow/white first,
+   red last) to bring it within budget while every category line remains. Only
+   the oversized-registry last resort may move a line to the thread.
+9. The inline list carries exactly one line per configured category of the
+   pinned registry. When the overflow rule shed any per-category link — or the
+   last-resort fallback moved a line — the footer carries the complete-breakdown
+   pointer and the complete category breakdown reply is composed, so every
+   category and every per-category link stays reachable.
 
-Never satisfy a failing item by deleting a required line. **Overflow rule:**
-category lines live in the first message, not the thread. When the summary
-still exceeds the limit after shortening the inline notes to their 40-character
-cap, remove **green** lines first, then **white** lines — selection is by band,
-not position (green leads the list, white ends it), the retained lines keep
-their color-band order, and a yellow or red line is never dropped while a green
-or white line remains. Trimming the healthiest bands first keeps the worst
-health visible in the first message, which is the point of the list. Every
-trimmed line is carried by the complete category breakdown reply, and the
-footer's complete-breakdown pointer is always present — overflow never silently
-drops a category, it only moves it. Dropping a category *line* never drops that
-category's step 5 analysis — the threading gate follows the computed health,
-not the emitted lines. The headline block is never dropped, shortened, merged
-onto one line, or traded against the character limit. If the limit is still
-exceeded with only yellow, red and the mandatory blocks remaining, shorten the
-footer by dropping its optional clauses in this order — the `Registry drift:`
-clause first (compose the threaded drift reply if it is not already present, so
-the drift result is still delivered), then the skipped-category count — and
-deliver over the limit rather than dropping a yellow or red line or a required
-line. Never drop the complete-breakdown pointer: without it, the thread that
-holds the trimmed categories is unreachable.
+Never satisfy a failing item by deleting a required line. **Overflow rule — shed
+links, keep every category inline.** Category lines live in the first message,
+and every configured category keeps its own line there: overflow never moves a
+category to the thread. The summary targets **2900 characters** — a safe margin
+under Slack's ~3000-character single-message ceiling, past which a reply is
+truncated. Compose every category line with its `(<prow_filter|jobs>)` link,
+then, if the draft exceeds 2900 characters, reclaim space by dropping the
+per-category links — never the lines — re-measuring after each step and stopping
+as soon as the draft fits:
 
-A registry of many categories, or long `prow_filter` URLs, can put the list
-over the limit on every run; the breakdown reply is then the normal route to
-the trimmed green and white figures, and a summary of headline block, the
-yellow and red lines, plus footer is the expected shape rather than a degraded
-one (headline block plus footer alone only occurs when every category is green
-or white). That is a placement cost, not a coverage cost: no figure and no
-category is lost.
+1. first shorten any inline notes to their 40-character cap;
+2. drop the links from **green, yellow and white** lines together, keeping the
+   links on **red** lines — red is where click-through to investigate matters
+   most, so its links are shed last;
+3. if it is still over, drop the links from **red** lines too, so no category
+   line carries a link.
+
+Whenever any per-category link is dropped, append `full breakdown in thread
+({total} categories)` to the footer in its canonical position and compose the
+complete category breakdown reply (see
+[category-breakdown.md](category-breakdown.md)): it lists every category in
+registry order **with** its `(jobs)` link, so the click-through the inline lines
+shed is still one tap away. When no link is dropped — the draft fit with every
+link — the inline list is the complete view: emit no breakdown reply and no
+footer pointer.
+
+The 2900-character figure is a target with margin, not the hard limit. Once every
+per-category link has been shed, deliver the draft as it stands when it is within
+the ~3000-character hard ceiling — including when it lands in the 2900–3000 band;
+there is nothing left to shed and no line may move for a draft under the ceiling.
+Only a draft still over ~3000 characters with all links already gone reaches the
+last-resort fallback below.
+
+**Last-resort fallback (oversized registry only).** If the draft still exceeds
+the ~3000-character hard ceiling after every per-category link is gone — only
+possible once the registry has grown far past today's 21 categories, whose bare
+lines total ~2200 characters — fall back to moving the healthiest bands into the
+complete category breakdown reply to stay under the ceiling: remove **green**
+lines first, then **white**, by band, never a yellow or red line while a
+healthier one remains, keeping the retained lines in color-band order and the
+footer's complete-breakdown pointer present. This is the only case in which a
+category leaves the first message. If the ceiling is still exceeded with only
+yellow, red and the mandatory blocks remaining, shorten the footer by dropping
+its optional clauses in this order — the `Registry drift:` clause first (compose
+the threaded drift reply if it is not already present, so the drift result is
+still delivered), then the skipped-category count — and deliver over the ceiling
+rather than dropping a yellow or red line or a required line. The three links
+(Sippy, Prow, Dashboard), and — whenever any category was moved to the thread —
+the complete-breakdown pointer, are required footer content: never drop them, only
+the optional clauses named above may go. Without the pointer the thread that holds
+the moved categories is unreachable.
+
+The headline block is never dropped, shortened, merged onto one line, or traded
+against the character budget. Dropping a category *line* in the last-resort
+fallback never drops that category's step 5 analysis — the threading gate
+follows the computed health, not the emitted lines. Shedding a per-category link,
+or moving a line in the last resort, never silently loses anything: the breakdown
+reply carries it. That is a placement cost — click-through first, and coverage
+only in the oversized-registry last resort — not a loss of any figure or
+category.
 
 **Self-verification pass (mandatory, before the step 6 artifact and
 `send_response()`):** the checklist above is not advisory. After composing the
@@ -213,14 +250,17 @@ draft summary, verify every checklist item against the draft as delivered text
    order against the color bands: green → yellow → red → white, within a band
    pass rate descending then name. The delivered order must NOT equal the
    registry's category order unless the two coincide by chance —
-   registry-order output is the single most common violation of this rule. No-data categories appear as
-   `:white_circle: … no runs` lines, not only a footer count — unless the
-   overflow rule trimmed them, in which case they must appear in the breakdown
-   reply instead.
-3. Check the overflow result: no yellow or red line is absent while a green or
-   white line remains, every trimmed category appears in the breakdown reply,
-   and the footer's complete-breakdown pointer is present whenever any line was
-   trimmed.
+   registry-order output is the single most common violation of this rule. Every
+   configured category appears inline (the overflow rule sheds links, not lines);
+   no-data categories appear as `:white_circle: … no runs` lines, not only a
+   footer count. Only the oversized-registry last resort may move a line to the
+   breakdown reply instead.
+3. Check the overflow result: every configured category has its own line inline.
+   If any per-category link was shed, red links are the last shed, the footer's
+   complete-breakdown pointer is present, and the breakdown reply carries every
+   category with its link. Only in the last-resort fallback may a line be absent
+   inline — and then no yellow or red line is absent while a green or white line
+   remains, and every moved category appears in the breakdown reply.
 4. Check mechanics: real emoji rendered (no `:white_check_mark:`-style
    shortcodes left as literal text), footer clauses in canonical order, no `0%`
    for a zero denominator, `N/A` forms intact, informing jobs excluded from
@@ -318,24 +358,29 @@ exactly that, where `N/A (0/0)` would falsely assert that every job ran
 nothing. Reserve `N/A (0/0)` for a current window that is complete for the
 whole population and genuinely held no completed build.
 
-*Summary over the character limit (overflow):*
+*Summary over the character budget (overflow — links shed, every category stays
+inline):*
 
 ```
 *ROSA CI Daily Health -- 2026-07-25 -- 85%*
 *Gating:* 94% (47/50) -- :left_right_arrow:
 *Non-gating:* 71% (22/31) -- :chart_with_downwards_trend:
-:large_yellow_circle: *FVT HCP Integration:* 60% (6/10) -- :left_right_arrow -- 2 jobs no runs (<prow_filter|jobs>)
-:red_circle: *ROSA CX E2E:* 33% (2/6) -- :chart_with_downwards_trend -- KMS + Shared VPC down (<prow_filter|jobs>)
+:large_green_circle: *ROSA HCP E2E:* 92% (23/25) :left_right_arrow:
+:large_yellow_circle: *FVT HCP Integration:* 60% (6/10) :left_right_arrow: -- 2 jobs no runs
+:red_circle: *ROSA CX E2E:* 33% (2/6) :chart_with_downwards_trend: -- KMS + Shared VPC down (<prow_filter|jobs>)
+:white_circle: *OSD GCP E2E:* no runs
 
 _2 categories skipped (no runs) · full breakdown in thread (19 categories) · <https://sippy.dptools.openshift.org/sippy-ng/release/rosa-stage|Sippy> · <https://prow.ci.openshift.org/?type=periodic&job=*rosa*|Prow> · <https://rosa-eng-dashboard.apps.engineering.openshift.org/executive#ci-health|Dashboard>_
 ```
 
-The notes were already at their 40-character cap and the list still did not
-fit, so the green lines — the front of the list — give way first; the red and
-yellow lines stay in the first message. The headline block, the footer and
-every rate stand unchanged, and every configured category, the trimmed greens
-and the 2 with no runs included, appears one row each in the complete category
-breakdown reply.
+The notes were already at their 40-character cap and the list still did not fit,
+so the per-category links were shed from the green, yellow and white lines while
+the red line kept its link — red is where click-through matters most. Every
+configured category keeps its own line in the first message, in color-band order;
+the headline block, the footer and every rate stand unchanged. Because links were
+shed, the footer carries the complete-breakdown pointer and the complete category
+breakdown reply lists every category in registry order **with** its `(jobs)`
+link, so no click-through is lost.
 
 *All categories green and the report is delivered:* the same three-line
 headline block is emitted, followed by the green category lines and the footer
