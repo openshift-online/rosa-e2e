@@ -367,9 +367,11 @@ func (tc *TestContext) IsOSDGCP() bool {
 	return tc.Topology() == "osd-gcp"
 }
 
-// HasSCAccess returns true if the service cluster ID is configured.
+// HasSCAccess returns true if SC credentials are explicitly configured via
+// SC_KUBECONFIG or SERVICE_CLUSTER_ID.
 func (tc *TestContext) HasSCAccess() bool {
-	return tc.cfg.ServiceClusterID != ""
+	return os.Getenv("SC_KUBECONFIG") != "" ||
+		tc.cfg.ServiceClusterID != ""
 }
 
 // HasBPAccess returns true if a backplane hosted-cluster kubeconfig is configured via BP_KUBECONFIG.
