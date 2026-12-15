@@ -114,9 +114,10 @@ coincides with the band order.
   then red (:red_circle:), then white (:white_circle:, no run data) last — the
   same order as the health-indicator legend. Within a band, pass rate
   descending, then by name. **One category per line.** Never combine multiple categories on the
-  same line with `·` separators. Every category gets its own line with its own
-  emoji, pass rate, trend field, and (jobs) link — green categories included,
-  and no-data categories included as visible
+  same line with `·` separators. Every category except informing-only ones (see
+  the dedicated rule below) gets its own line with its own emoji, pass rate, trend
+  field, and (jobs) link — green categories included, and non-informing no-data
+  categories included as visible
   `:white_circle: *{Category}:* no runs (<prow_filter|jobs>)` lines at the end
   of the list rather than a footer count alone — subject only to the overflow
   rule in the pre-delivery checklist. A category earns a `no runs` line only
@@ -220,9 +221,13 @@ Whenever any per-category link is dropped, append `full breakdown in thread
 complete category breakdown reply (see
 [category-breakdown.md](category-breakdown.md)): it lists every category in
 registry order **with** its `(jobs)` link, so the click-through the inline lines
-shed is still one tap away. When no link is dropped — the draft fit with every
-link — the inline list is the complete view: emit no breakdown reply and no
-footer pointer.
+shed is still one tap away. When no link is dropped **and** no informing-only
+category was held out — the draft fit with every link and every configured
+category is a line — the inline list is the complete view: emit no breakdown
+reply and no footer pointer. If any informing-only category was held out, the
+breakdown reply and the footer pointer are still required even though no link was
+shed, so those held-out categories stay reachable (see the informing-only rule
+and the complete-breakdown pointer above).
 
 The 2900-character figure is a target with margin, not the hard limit. Once every
 per-category link has been shed, deliver the draft as it stands when it is within
@@ -272,8 +277,10 @@ draft summary, verify every checklist item against the draft as delivered text
    pass rate descending then name. The delivered order must NOT equal the
    registry's category order unless the two coincide by chance —
    registry-order output is the single most common violation of this rule. Every
-   configured category except informing-only ones appears inline (the overflow
-   rule sheds links, not lines); non-informing no-data categories appear as
+   configured category except informing-only ones appears inline — short of the
+   oversized-registry last-resort fallback (item 3), which may move a
+   healthiest-band line to the breakdown and is not a violation; the overflow rule
+   otherwise sheds links, not lines. Non-informing no-data categories appear as
    `:white_circle: … no runs` lines, not only a footer count. Informing-only
    categories appear only in the breakdown reply, never inline.
 3. Check the overflow result: every configured category except informing-only
