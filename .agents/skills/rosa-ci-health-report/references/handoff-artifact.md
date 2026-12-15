@@ -19,13 +19,20 @@ workspace and reads the file directly from this path, so no fork, clone, commit
 or SHA pinning is needed.
 
 **Steps:**
-1. Compose the YAML artifact (schema below).
-2. Write it to `/workspace/.work/daily_health_latest.yaml` on the workspace.
-3. Verify the write succeeded — the file exists at that path and parses as YAML.
-   If writing fails, include a warning in the top-level response delivered by
-   step 7: ":warning: Handoff artifact write failed — remediation will not run
-   today." Do NOT call `no_action_required()` without a successful write — the
-   artifact is required for the remediation follow-ups.
+1. Compose the YAML artifact (schema below), with `generated_at` set to this
+   run's timestamp.
+2. Remove any artifact an earlier run may have left at
+   `/workspace/.work/daily_health_latest.yaml` (the workspace volume can outlive
+   a single run), then write this run's YAML to that path.
+3. Verify the write succeeded and the file is **this run's** artifact: it exists
+   at that path, parses as YAML, and its `generated_at` equals the value composed
+   in step 1. A file that exists but carries a different `generated_at` is a stale
+   leftover and fails this check. If writing or this check fails, include a
+   warning in the top-level response delivered by step 7: ":warning: Handoff
+   artifact write failed — remediation will not run today." Do NOT call
+   `no_action_required()` without a successful, verified write, and step 7 must
+   read only an artifact that passes this check — the artifact is required for the
+   remediation follow-ups.
 
 **YAML schema:**
 

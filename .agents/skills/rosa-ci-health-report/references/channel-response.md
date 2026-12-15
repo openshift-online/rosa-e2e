@@ -203,6 +203,13 @@ shed is still one tap away. When no link is dropped — the draft fit with every
 link — the inline list is the complete view: emit no breakdown reply and no
 footer pointer.
 
+The 2900-character figure is a target with margin, not the hard limit. Once every
+per-category link has been shed, deliver the draft as it stands when it is within
+the ~3000-character hard ceiling — including when it lands in the 2900–3000 band;
+there is nothing left to shed and no line may move for a draft under the ceiling.
+Only a draft still over ~3000 characters with all links already gone reaches the
+last-resort fallback below.
+
 **Last-resort fallback (oversized registry only).** If the draft still exceeds
 the ~3000-character hard ceiling after every per-category link is gone — only
 possible once the registry has grown far past today's 21 categories, whose bare
@@ -216,7 +223,11 @@ yellow, red and the mandatory blocks remaining, shorten the footer by dropping
 its optional clauses in this order — the `Registry drift:` clause first (compose
 the threaded drift reply if it is not already present, so the drift result is
 still delivered), then the skipped-category count — and deliver over the ceiling
-rather than dropping a yellow or red line or a required line.
+rather than dropping a yellow or red line or a required line. The three links
+(Sippy, Prow, Dashboard), and — whenever any category was moved to the thread —
+the complete-breakdown pointer, are required footer content: never drop them, only
+the optional clauses named above may go. Without the pointer the thread that holds
+the moved categories is unreachable.
 
 The headline block is never dropped, shortened, merged onto one line, or traded
 against the character budget. Dropping a category *line* in the last-resort
