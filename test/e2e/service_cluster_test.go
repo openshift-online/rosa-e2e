@@ -13,11 +13,11 @@ import (
 	"github.com/openshift-online/rosa-e2e/pkg/verifiers"
 )
 
-var _ = Describe("Infrastructure: Service Cluster Health", labels.High, labels.Positive, labels.HCP, labels.Infrastructure, func() {
+var _ = Describe("Infrastructure: Service Cluster Health", labels.High, labels.Positive, labels.HCP, labels.Infrastructure, labels.SCAccess, func() {
 	It("should have ACM hub running", func(ctx context.Context) {
 		tc := framework.NewTestContext(cfg, conn)
 		if !tc.HasSCAccess() {
-			Skip("SERVICE_CLUSTER_ID not configured")
+			Skip("SC_KUBECONFIG or SERVICE_CLUSTER_ID must be configured")
 		}
 
 		By("Initializing service cluster clients")
@@ -30,7 +30,7 @@ var _ = Describe("Infrastructure: Service Cluster Health", labels.High, labels.P
 	It("should have cert-manager operational", func(ctx context.Context) {
 		tc := framework.NewTestContext(cfg, conn)
 		if !tc.HasSCAccess() {
-			Skip("SERVICE_CLUSTER_ID not configured")
+			Skip("SC_KUBECONFIG or SERVICE_CLUSTER_ID must be configured")
 		}
 
 		By("Initializing service cluster clients")
@@ -43,7 +43,7 @@ var _ = Describe("Infrastructure: Service Cluster Health", labels.High, labels.P
 	It("should have Hive controllers running", func(ctx context.Context) {
 		tc := framework.NewTestContext(cfg, conn)
 		if !tc.HasSCAccess() {
-			Skip("SERVICE_CLUSTER_ID not configured")
+			Skip("SC_KUBECONFIG or SERVICE_CLUSTER_ID must be configured")
 		}
 
 		By("Initializing service cluster clients")
@@ -56,7 +56,7 @@ var _ = Describe("Infrastructure: Service Cluster Health", labels.High, labels.P
 	It("should have MCE components healthy", func(ctx context.Context) {
 		tc := framework.NewTestContext(cfg, conn)
 		if !tc.HasSCAccess() {
-			Skip("SERVICE_CLUSTER_ID not configured")
+			Skip("SC_KUBECONFIG or SERVICE_CLUSTER_ID must be configured")
 		}
 
 		By("Initializing service cluster clients")

@@ -34,6 +34,7 @@ var (
 // Infrastructure access labels
 var (
 	MCAccess        = ginkgo.Label("Access:MC")
+	SCAccess        = ginkgo.Label("Access:SC")
 	PublicAPIAccess = ginkgo.Label("Access:PublicAPI")
 	BackplaneAccess = ginkgo.Label("Access:BackPlane")
 )
