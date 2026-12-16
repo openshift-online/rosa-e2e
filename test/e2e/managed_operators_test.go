@@ -59,6 +59,7 @@ var _ = Describe("ROSA HCP Managed Operators: MC Components", labels.Critical, l
 
 		ns := tc.HCPNamespaces()
 		Expect(ns).NotTo(BeNil(), "could not resolve HCP namespaces on MC")
+		registerMCFailureDiagnostics(tc)
 
 		By("Verifying audit-webhook deployment in " + ns.HCPNamespace)
 		Expect(verifiers.VerifyAuditWebhook(ctx, tc.MCKubeClient(), ns.HCPNamespace)).To(Succeed())

@@ -183,8 +183,8 @@ func TestMCFailureDiagnosticsTimeout(t *testing.T) {
 func TestMCFailureDiagnosticsMissingScopeAndWriteError(t *testing.T) {
 	client := fake.NewClientset()
 	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
-	if err := WriteMCFailureDiagnostics(context.Background(), client, dyn, MCNamespaces{}); err == nil {
-		t.Fatal("empty scope accepted")
+	if err := WriteMCFailureDiagnostics(context.Background(), client, dyn, MCNamespaces{}); !errors.Is(err, errDiagnosticsScope) {
+		t.Fatalf("empty scope accepted: %v", err)
 	}
 	if len(client.Actions()) != 0 || len(dyn.Actions()) != 0 {
 		t.Fatal("missing scope caused API calls")
@@ -194,8 +194,42 @@ func TestMCFailureDiagnosticsMissingScopeAndWriteError(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("ARTIFACT_DIR", file)
-	if err := WriteMCFailureDiagnostics(context.Background(), client, dyn, diagnosticNamespaces); err == nil {
-		t.Fatal("write error ignored")
+	if err := WriteMCFailureDiagnostics(context.Background(), client, dyn, diagnosticNamespaces); !errors.Is(err, errDiagnosticsDirectory) {
+		t.Fatalf("write error ignored: %v", err)
+	}
+}
+
+// TestDiagnosticsStage pins the two halves of the stage contract together: that each
+// sentinel maps to its allowlisted label, and that an unrecognized error is reported as
+// "unknown" instead of being described. The producers of those sentinels are asserted by
+// the tests of WriteMCFailureDiagnostics and writeDiagnosticFile.
+func TestDiagnosticsStage(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{name: "no error", err: nil, want: ""},
+		{name: "scope", err: errDiagnosticsScope, want: stageScopeUnavailable},
+		{name: "serialization", err: errDiagnosticsSerialization, want: stageSerializationFailed},
+		{name: "size limit", err: errDiagnosticsSizeLimit, want: stageSizeLimitExceeded},
+		{name: "directory", err: errDiagnosticsDirectory, want: stageDirectoryUnavailable},
+		{name: "file", err: errDiagnosticsFile, want: stageFileUnavailable},
+		{name: "write", err: errDiagnosticsWrite, want: stageWriteFailed},
+		{name: "wrapped write", err: fmt.Errorf("SENSITIVE_ERROR: %w", errDiagnosticsWrite), want: stageWriteFailed},
+		{name: "unrecognized", err: errors.New("SENSITIVE_ERROR"), want: stageUnknown},
+		{name: "wrapped unrecognized", err: fmt.Errorf("context: %w", errors.New("SENSITIVE_ERROR")), want: stageUnknown},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := DiagnosticsStage(test.err)
+			if got != test.want {
+				t.Fatalf("got %q want %q", got, test.want)
+			}
+			if strings.Contains(got, "SENSITIVE_ERROR") {
+				t.Fatal("error text reached the stage label")
+			}
+		})
 	}
 }
 
@@ -222,7 +256,7 @@ func TestDiagnosticWriteFailureRemovesPartialFile(t *testing.T) {
 	if err := file.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeDiagnosticFile(file, []byte("{}")); err == nil || err.Error() != "MC diagnostics write failed" {
+	if err := writeDiagnosticFile(file, []byte("{}")); !errors.Is(err, errDiagnosticsWrite) {
 		t.Fatalf("unexpected write error: %v", err)
 	}
 	if _, err := os.Stat(file.Name()); !os.IsNotExist(err) {

@@ -23,6 +23,54 @@ const (
 	diagnosticMaxBytes = 512 * 1024
 )
 
+// WriteMCFailureDiagnostics returns one of these sentinels, so DiagnosticsStage can name
+// the stage that stopped a snapshot without any caller reading an error's text. Their
+// messages are fixed and carry no API, cluster or filesystem detail.
+var (
+	errDiagnosticsScope         = errors.New("MC diagnostics require initialized clients and resolved namespaces")
+	errDiagnosticsSerialization = errors.New("MC diagnostics serialization failed")
+	errDiagnosticsSizeLimit     = errors.New("MC diagnostics size limit exceeded")
+	errDiagnosticsDirectory     = errors.New("MC diagnostics directory unavailable")
+	errDiagnosticsFile          = errors.New("MC diagnostics file unavailable")
+	errDiagnosticsWrite         = errors.New("MC diagnostics write failed")
+)
+
+// The stages DiagnosticsStage can report. The set is closed: an unrecognized error is
+// reported as stageUnknown rather than described.
+const (
+	stageScopeUnavailable     = "scope-unavailable"
+	stageSerializationFailed  = "serialization-failed"
+	stageSizeLimitExceeded    = "size-limit-exceeded"
+	stageDirectoryUnavailable = "artifact-directory-unavailable"
+	stageFileUnavailable      = "artifact-file-unavailable"
+	stageWriteFailed          = "artifact-write-failed"
+	stageUnknown              = "unknown"
+)
+
+// DiagnosticsStage names the collection stage a WriteMCFailureDiagnostics error stopped
+// at, so a failed spec can report why no snapshot exists. The result always comes from
+// the allowlist above; the error's own text is never used. A nil error reports no stage.
+func DiagnosticsStage(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, errDiagnosticsScope):
+		return stageScopeUnavailable
+	case errors.Is(err, errDiagnosticsSerialization):
+		return stageSerializationFailed
+	case errors.Is(err, errDiagnosticsSizeLimit):
+		return stageSizeLimitExceeded
+	case errors.Is(err, errDiagnosticsDirectory):
+		return stageDirectoryUnavailable
+	case errors.Is(err, errDiagnosticsFile):
+		return stageFileUnavailable
+	case errors.Is(err, errDiagnosticsWrite):
+		return stageWriteFailed
+	default:
+		return stageUnknown
+	}
+}
+
 type MCNamespaces struct {
 	HCPNamespace string
 	HCNamespace  string
@@ -142,7 +190,7 @@ func readStatus(err error) string {
 
 func WriteMCFailureDiagnostics(ctx context.Context, client kubernetes.Interface, dynamicClient dynamic.Interface, namespaces MCNamespaces) error {
 	if client == nil || dynamicClient == nil || namespaces.HCPNamespace == "" || namespaces.HCNamespace == "" || namespaces.ClusterName == "" {
-		return errors.New("MC diagnostics require initialized clients and resolved namespaces")
+		return errDiagnosticsScope
 	}
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
@@ -252,7 +300,7 @@ func WriteMCFailureDiagnostics(ctx context.Context, client kubernetes.Interface,
 	})
 	output, err := json.MarshalIndent(snapshot, "", "  ")
 	if err != nil {
-		return errors.New("MC diagnostics serialization failed")
+		return errDiagnosticsSerialization
 	}
 	for len(output)+1 > diagnosticMaxBytes {
 		switch {
@@ -266,11 +314,11 @@ func WriteMCFailureDiagnostics(ctx context.Context, client kubernetes.Interface,
 			snapshot.Deployments = snapshot.Deployments[:len(snapshot.Deployments)-1]
 			snapshot.ReadStatus["deployments"] = "truncated"
 		default:
-			return errors.New("MC diagnostics size limit exceeded")
+			return errDiagnosticsSizeLimit
 		}
 		output, err = json.MarshalIndent(snapshot, "", "  ")
 		if err != nil {
-			return errors.New("MC diagnostics serialization failed")
+			return errDiagnosticsSerialization
 		}
 	}
 	directory := os.Getenv("ARTIFACT_DIR")
@@ -279,11 +327,11 @@ func WriteMCFailureDiagnostics(ctx context.Context, client kubernetes.Interface,
 	}
 	directory = filepath.Join(directory, "mc-failure-diagnostics")
 	if err := os.MkdirAll(directory, 0755); err != nil {
-		return errors.New("MC diagnostics directory unavailable")
+		return errDiagnosticsDirectory
 	}
 	file, err := os.CreateTemp(directory, "snapshot-*.json")
 	if err != nil {
-		return errors.New("MC diagnostics file unavailable")
+		return errDiagnosticsFile
 	}
 	return writeDiagnosticFile(file, output)
 }
@@ -294,7 +342,7 @@ func writeDiagnosticFile(file *os.File, output []byte) error {
 	closeErr := file.Close()
 	if writeErr != nil || modeErr != nil || closeErr != nil {
 		_ = os.Remove(file.Name())
-		return errors.New("MC diagnostics write failed")
+		return errDiagnosticsWrite
 	}
 	return nil
 }
