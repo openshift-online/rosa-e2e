@@ -384,6 +384,9 @@ categories:
       - name: HCP Backup MC One
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-integration-ocm-fvt-periodic-cs-rosa-hcp-backup-mc-one-integration-main
         informing: true
+      - name: HCP Backup MC Full
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-integration-ocm-fvt-periodic-cs-rosa-hcp-backup-mc-full-integration-main
+        informing: true
       - name: HCP AD Regional
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-integration-ocm-fvt-periodic-cs-rosa-hcp-ad-integration-regional-main
         informing: true
@@ -765,6 +768,15 @@ categories:
         prow_job: periodic-ci-openshift-managed-cluster-validating-webhooks-master-rosa-sts-e2e-promotion-stage
         gating: true
         labels: [managed-cluster-validating-webhooks]
+      # AVO runs on the HCP management cluster. No job-level gating: production
+      # gating for aws-vpce-operator is unverified, so both entries inherit the
+      # category default gating: false until it is.
+      - name: AVO Promotion INT
+        prow_job: periodic-ci-openshift-aws-vpce-operator-main-rosa-hcp-mc-e2e-promotion-int
+        labels: [aws-vpce-operator]
+      - name: AVO Promotion STG
+        prow_job: periodic-ci-openshift-aws-vpce-operator-main-rosa-hcp-mc-e2e-promotion-stage
+        labels: [aws-vpce-operator]
       # OSD GCP
       - name: RMO GCP INT
         prow_job: periodic-ci-openshift-route-monitor-operator-master-osd-gcp-e2e-promotion-int
