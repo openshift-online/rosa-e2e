@@ -33,7 +33,7 @@ RUN curl -sL https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/op
 
 # jq is only useful with libjq and libonig, so it is a named stage to keep the
 # binary and its libraries on one version.
-FROM registry.access.redhat.com/hi/jq:1.8@sha256:6779a7b667cf6a77fbbf2bcad6431ffdfecd22b97e7d1fc58e4276ee90d6f13f AS jq
+FROM registry.access.redhat.com/hi/jq:1.8@sha256:6e087b044885e2e58c4e98a496da761afa9a9a64485b9ad4a8fa03f2d2a5109a AS jq
 
 FROM registry.access.redhat.com/hi/core-runtime:2.43@sha256:d646bd05ccbc3232c709ea4a72a143b0c8403af99a859c2ecba042b06ed5fcf2
 
