@@ -155,6 +155,10 @@ var _ = Describe("Upgrade: OSD GCP Cluster", labels.Critical, labels.Positive, l
 			Skip("UPGRADE_TARGET_VERSION not set, skipping upgrade test")
 		}
 
+		if osdGCPCandidateUpgradeSelected() {
+			Skip("Covered by the dedicated 4.23 to 5.0 candidate upgrade spec")
+		}
+
 		tc := framework.NewTestContext(cfg, conn)
 		if !tc.IsOSDGCP() {
 			Skip("Not an OSD GCP cluster, skipping OSD GCP upgrade test")
