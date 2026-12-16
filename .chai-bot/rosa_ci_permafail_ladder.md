@@ -2,6 +2,18 @@
 
 Daily enforcement pass over open `[ci-failure]` Jiras (ROSAENG-75797, part of the ROSAENG-309 ownership model). The daily health report and its remediation follow-ups **file** failures and route them to owning teams; this task makes sure those Jiras do not silently rot. It never fixes, transitions, or closes anything itself: it measures clocks, escalates misses, and reports. Enforcement actions stay with the owning teams and the CI Watcher.
 
+## Rollout hold (monitor-only mode)
+
+Temporary hold while the ladder rolls out to ROSA engineering (knowledge transfer session: ROSAENG-78315). Remove this section to resume full enforcement.
+
+While this section is present, it overrides the rungs and ping rules below:
+
+- Run the daily query and post the digest as usual, but **send no pings**: no T+1 reminders and no T+2 escalations, neither to team channels nor to this task's channel.
+- Do not add the `ci-consequence-eligible` label, and post no `[ci-ladder]` marker comments. With no markers written, no rung is ever consumed, so enforcement resumes with full history the day this section is removed.
+- In the digest, still report the counts each rung would have produced, and treat the Step 4 template's delivered wording as replaced: the Summary renders "{N} T+1 reminders (held)", "{N} T+2 escalations (held)", and "{N} consequence-eligible (T+14) (held)" rather than implying pings went out or the label was added, and the "Ack overdue (T+2) delivered" section renders as "*Ack overdue (T+2) held:*" with links only (no "escalation pinged {person}" phrasing, no marker-write-failure line, since no markers are posted). Step 4's premise that every T+14 issue already has a marker comment and the label does not apply during the hold: those rungs count without writing. Build the T+2 section's filter from the keys of the held issues rather than delivered ones; a held issue is one the rung's own eligibility rules select (for T+2: still `New` and past the 2-business-day deadline), and during the hold the 10-ping cap never applies, so every eligible issue counts, with no ping-budget truncation. Omit the "Pings not delivered" section; with no pings attempted there is nothing to report there.
+- The T+3/T+5 CI Watcher flag and the T+7 weekly table still run: they are reporting, not enforcement.
+- Grace (`ci-grace`) handling is unchanged.
+
 ## Vocabulary (Jira state machine)
 
 All state is Jira-native; no external tracking. Labels auto-create in Jira Cloud on first use.
