@@ -68,13 +68,11 @@ periodic-ci-openshift-online-rosa-e2e-main-periodics-fips-osd-gcp-fips-e2e-stagi
 
 ### Trigger a FIPS job manually
 
-Follow [`trigger-prow-ci-manually.md`](trigger-prow-ci-manually.md), then:
+Follow the [manual Gangway guide](trigger-prow-ci-manually.md) and set `JOB_NAME`
+to the FIPS periodic you want to run. For example:
 
 ```bash
-curl -X POST \
-  -H "Authorization: Bearer $(oc whoami -t)" \
-  -d '{"job_name":"periodic-ci-openshift-online-rosa-e2e-main-periodics-fips-rosa-hcp-fips-e2e-staging-stable-4-22","job_execution_type":"1"}' \
-  https://gangway-ci.apps.ci.l2s4.p1.openshiftapps.com/v1/executions
+JOB_NAME=periodic-ci-openshift-online-rosa-e2e-main-periodics-fips-rosa-hcp-fips-e2e-staging-stable-4-22
 ```
 
 Tracked FIPS job names also appear under the FIPS sections of

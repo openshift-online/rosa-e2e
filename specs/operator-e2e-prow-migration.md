@@ -193,36 +193,12 @@ The rehearsal job names come from the REHEARSALNOTIFIER comment, not from the ci
 
 ## Step 6: Validate via Gangway
 
-After the release PR merges, trigger the promotion-int job manually via Gangway to validate:
-
-```bash
-# Get gangway token from hive
-GANGWAY_TOKEN=$(KUBECONFIG=<hive-kubeconfig> oc get secret gangway-api-token \
-  -n e2e-testing -o jsonpath='{.data.token}' | base64 -d)
-
-GANGWAY_URL="https://gangway-ci.apps.ci.l2s4.p1.openshiftapps.com/v1/executions"
-JOB_NAME="periodic-ci-openshift-<operator-repo>-<branch>-rosa-sts-e2e-promotion-int"
-
-# Trigger the job and capture the execution ID
-EXEC_ID=$(curl -s -X POST "${GANGWAY_URL}/${JOB_NAME}" \
-  -H "Authorization: Bearer ${GANGWAY_TOKEN}" \
-  -H "Content-Type: application/json" \
-  -d '{"job_execution_type": "1"}' | jq -r .id)
-echo "Execution ID: ${EXEC_ID}"
-
-# Poll until terminal state (SUCCESS, FAILURE, ABORTED)
-while true; do
-  STATUS=$(curl -s "${GANGWAY_URL}/${EXEC_ID}" \
-    -H "Authorization: Bearer ${GANGWAY_TOKEN}" | jq -r .job_status)
-  echo "Status: ${STATUS}"
-  case "${STATUS}" in
-    SUCCESS|FAILURE|ABORTED) break ;;
-  esac
-  sleep 60
-done
-```
-
-The gangway token lives in the `gangway-api-token` secret in the `e2e-testing` namespace on hive integration clusters (e.g., `hivei01ue1`). Access via `ocm backplane login --multi hivei01ue1` (production OCM, since hive clusters are registered there).
+After the release PR merges, use the [manual Gangway guide](../docs/trigger-prow-ci-manually.md)
+to sign in to `core-ci` and trigger the promotion-int periodic. Set `JOB_NAME`
+to the job's full name, for example
+`periodic-ci-openshift-configure-alertmanager-operator-master-rosa-sts-e2e-promotion-int`.
+Follow the triggered run in Prow and verify that it passed before wiring the
+SAPM pipeline.
 
 ## Step 7: Wire SAPM Pipeline
 
