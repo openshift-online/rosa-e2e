@@ -1,54 +1,57 @@
 # Triggering CI Jobs Manually via Gangway API
 
-This document describes how to manually trigger CI jobs using the Gangway CI API.
+Use the Gangway API on `core-ci` to start a configured Prow periodic on demand.
 
 ## Prerequisites
 
-- Access to the OpenShift CI console via SSO
-- The `oc` CLI installed locally
+- Red Hat SSO access to `core-ci`
+- `oc`, `curl`, and `jq` installed locally
 
-## Steps
+## 1. Sign in to `core-ci`
 
-### 1. Get the CLI Login Command
-
-Open the following link in your browser and log in with SSO:
-
-https://oauth-openshift.apps.ci.l2s4.p1.openshiftapps.com/oauth/token/display
-
-After login, the page will display the `oc login` command with your token directly.
-
-### 2. Log in via the `oc` CLI
-
-Run the login command from the previous step:
+Open the browser login from your terminal and sign in with Red Hat SSO.
 
 ```bash
-oc login --token=<your-token> --server=https://api.ci.l2s4.p1.openshiftapps.com:6443
+oc login --web https://api.master.ci.devcluster.openshift.com:6443
+oc whoami --show-server
 ```
 
-### 3. Trigger a Job via the Gangway API
+If your `oc` does not support browser login, open the
+[core-ci token page](https://oauth-openshift.apps.master.ci.devcluster.openshift.com/oauth/token/request),
+sign in, select **Display Token**, and run the displayed `oc login` command.
 
-Use `curl` to trigger a job by name:
+## 2. Trigger the periodic
+
+Set `JOB_NAME` to the full name from [Prow](https://prow.ci.openshift.org/) or
+the generated job definitions in [openshift/release](https://github.com/openshift/release/tree/main/ci-operator/jobs/openshift-online/rosa-e2e).
+This example starts the ROSA HCP Z-stream upgrade controller.
 
 ```bash
-curl -X POST \
-  -H "Authorization: Bearer $(oc whoami -t)" \
-  -d '{"job_name": "${JOB_NAME}", "job_execution_type": "1"}' \
-  https://gangway-ci.apps.ci.l2s4.p1.openshiftapps.com/v1/executions
+JOB_NAME=periodic-ci-openshift-online-rosa-e2e-main-upgrade-rosa-hcp-z-stream-upgrade-controller
+
+(
+  token=$(oc whoami -t) || exit 1
+  payload=$(jq -nc --arg job_name "${JOB_NAME}" \
+    '{job_name: $job_name, job_execution_type: "1"}') || exit 1
+
+  printf 'Authorization: Bearer %s\n' "${token}" |
+    curl -sS --fail-with-body -H @- -H 'Content-Type: application/json' \
+      --data "${payload}" \
+      'https://gangway-ci.apps.master.ci.devcluster.openshift.com/v1/executions'
+)
 ```
 
-Replace the `JOB_NAME` value with the name of the job you want to trigger.
+Use `job_execution_type: "1"` for periodics. The response includes an execution
+ID. Follow the run in [Prow](https://prow.ci.openshift.org/) by its job name, or
+use the same authentication to query `GET /v1/executions/<id>` on the Gangway
+host.
 
-Example:
-```
-curl -X POST \
-  -H "Authorization: Bearer $(oc whoami -t)" \
-  -d '{"job_name": "periodic-ci-openshift-online-rosa-e2e-main-periodics-rosa-hcp-e2e-stable-4-21", "job_execution_type": "1"}' \
-  https://gangway-ci.apps.ci.l2s4.p1.openshiftapps.com/v1/executions
-```
+### HTTP 403
 
-### Available Job Names
-
-The CI job names follow the pattern `periodic-ci-openshift-release-main-nightly-<version>-<job>`. To find the exact job name, check the job definitions in the [openshift/release](https://github.com/openshift/release) repository or the CI dashboard.
+The `core-ci` Gangway route requires a token issued by `core-ci`. If you get
+HTTP 403, check the server with `oc whoami --show-server` and sign in again if
+needed. If the error persists, run `oc auth can-i get namespaces` on `core-ci`
+to check the permission Gangway's OAuth proxy requires.
 
 ## References
 
