@@ -53,17 +53,24 @@ func NewOCMConnection(cfg *config.Config) (*sdk.Connection, error) {
 	return conn, nil
 }
 
-// ResolveManagementClusterID returns the OCM cluster ID of the management cluster for
-// a given HCP cluster, using the /hypershift sub-resource to look up the MC name and
-// then searching OCM clusters by that name.
-func ResolveManagementClusterID(conn *sdk.Connection, clusterID string) (string, error) {
-	resp, err := conn.ClustersMgmt().V1().Clusters().Cluster(clusterID).Hypershift().Get().Send()
+// ResolveManagementClusterName returns the name of the management cluster assigned to an HCP cluster.
+func ResolveManagementClusterName(ctx context.Context, conn *sdk.Connection, clusterID string) (string, error) {
+	resp, err := conn.ClustersMgmt().V1().Clusters().Cluster(clusterID).Hypershift().Get().SendContext(ctx)
 	if err != nil {
 		return "", fmt.Errorf("getting hypershift config for cluster %s: %w", clusterID, err)
 	}
 	mcName := resp.Body().ManagementCluster()
 	if mcName == "" {
 		return "", fmt.Errorf("cluster %s has no management cluster assigned", clusterID)
+	}
+	return mcName, nil
+}
+
+// ResolveManagementClusterID returns the OCM cluster ID of the assigned management cluster.
+func ResolveManagementClusterID(conn *sdk.Connection, clusterID string) (string, error) {
+	mcName, err := ResolveManagementClusterName(context.Background(), conn, clusterID)
+	if err != nil {
+		return "", err
 	}
 
 	listResp, err := conn.ClustersMgmt().V1().Clusters().List().
