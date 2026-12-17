@@ -777,6 +777,18 @@ categories:
       - name: AVO Promotion STG
         prow_job: periodic-ci-openshift-aws-vpce-operator-main-rosa-hcp-mc-e2e-promotion-stage
         labels: [aws-vpce-operator]
+      # RMO also runs on the HCP management cluster, alongside its rosa-sts and
+      # osd-gcp pairs below. The placeholder cron is not a schedule: these are
+      # on-demand jobs the operator's SaaS promotion pipeline fires through the
+      # gangway bridge, and that wiring was verified before adding them. No
+      # job-level gating: production gating for this variant is unverified, so
+      # both entries inherit the category default gating: false until it is.
+      - name: RMO MC INT
+        prow_job: periodic-ci-openshift-route-monitor-operator-master-rosa-hcp-mc-e2e-promotion-int
+        labels: [route-monitor-operator]
+      - name: RMO MC STG
+        prow_job: periodic-ci-openshift-route-monitor-operator-master-rosa-hcp-mc-e2e-promotion-stage
+        labels: [route-monitor-operator]
       # OSD GCP
       - name: RMO GCP INT
         prow_job: periodic-ci-openshift-route-monitor-operator-master-osd-gcp-e2e-promotion-int
@@ -813,6 +825,18 @@ categories:
         prow_job: periodic-ci-openshift-splunk-forwarder-operator-master-osd-gcp-e2e-promotion-stage
         gating: true
         labels: [splunk-forwarder-operator]
+      # CIO gained an OSD GCP pair alongside its rosa-osd-aws pair above. As
+      # with the other on-demand promotion jobs, the placeholder cron is not a
+      # schedule: the operator's SaaS promotion pipeline fires them through the
+      # gangway bridge, and that wiring was verified before adding them. No
+      # job-level gating: production gating for this variant is unverified, so
+      # both entries inherit the category default gating: false until it is.
+      - name: CIO GCP INT
+        prow_job: periodic-ci-openshift-cloud-ingress-operator-master-osd-gcp-e2e-promotion-int
+        labels: [cloud-ingress-operator]
+      - name: CIO GCP STG
+        prow_job: periodic-ci-openshift-cloud-ingress-operator-master-osd-gcp-e2e-promotion-stage
+        labels: [cloud-ingress-operator]
 
   - id: terraform-provider-rhcs-jobs
     scope: component
