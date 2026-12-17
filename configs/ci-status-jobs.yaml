@@ -220,6 +220,25 @@ categories:
       - name: HCP PrivateLink
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-privatelink
 
+  - id: rosa-fvt-e2e
+    scope: platform
+    name: ROSA FVT E2E
+    gating: false
+    team: rosa_trust_engineering_team
+    pod: release_assurance
+    slack_channel: wg-rosa-cicd
+    slack_alias: rosa-release-assurance-team
+    labels: [ci-failure, rosa-e2e]
+    # Provisioner- and topology-open: any weekly FVT-gap row of the
+    # ROSAENG-308 matrix (weekly-<provisioner>-<topology>-staging-fvt-<family>),
+    # rosa-cli today, terraform or other heads later, one job per gap card.
+    prow_filter: "https://prow.ci.openshift.org/?repo=openshift-online%2Frosa-e2e&type=periodic&job=*rosa-e2e-main-periodics-weekly-*-staging-fvt-*"
+    jobs:
+      - name: HCP FVT IDP (rosa-cli)
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-fvt-idp
+      - name: Classic FVT IDP (rosa-cli)
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-classic-staging-fvt-idp
+
   - id: capa-e2e-stg
     scope: component
     components: [cluster-api-provider-aws]
