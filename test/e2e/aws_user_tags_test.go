@@ -146,27 +146,34 @@ func (d *userTagContext) expectWorkerTags(ctx context.Context, key, value string
 		if err != nil {
 			return err
 		}
-		current := verifiers.RunningInstanceIDs(instances)
-		if !reflect.DeepEqual(current, workerIDs) {
-			return StopTrying(fmt.Sprintf(
-				"worker identities changed during the tag edit: before %v, after %v", workerIDs, current))
-		}
+		// First pass — every live instance's state, before any retryable
+		// tag error can end the poll early: a stopping/pending/stateless
+		// instance later in the list must not be missed because an earlier
+		// running instance lacks the tag.
 		for _, instance := range instances {
 			if instance.State == nil {
 				return StopTrying(fmt.Sprintf("instance %s reported no state during the tag edit",
 					*instance.InstanceId))
 			}
 			switch instance.State.Name {
-			case types.InstanceStateNameRunning:
-				// The workers under verification: check the tag.
-			case types.InstanceStateNameTerminated:
-				// Stale DescribeInstances residue; the running-set identity
-				// check above is the guard for replacements.
-				continue
+			case types.InstanceStateNameRunning, types.InstanceStateNameTerminated:
+				// Running: verified below. Terminated: stale DescribeInstances
+				// residue, guarded by the identity check instead.
 			default:
 				return StopTrying(fmt.Sprintf(
 					"instance %s is %s during the tag edit; a tag edit must not cause instance churn",
 					*instance.InstanceId, instance.State.Name))
+			}
+		}
+		current := verifiers.RunningInstanceIDs(instances)
+		if !reflect.DeepEqual(current, workerIDs) {
+			return StopTrying(fmt.Sprintf(
+				"worker identities changed during the tag edit: before %v, after %v", workerIDs, current))
+		}
+		// Second pass — the retryable tag check on the running workers.
+		for _, instance := range instances {
+			if instance.State.Name != types.InstanceStateNameRunning {
+				continue
 			}
 			actual, found := verifiers.InstanceTagValue(instance, key)
 			if !found || actual != value {
@@ -280,8 +287,17 @@ var _ = Describe("AWS User Tags", labels.High, labels.Positive, labels.HCP,
 			DeferCleanup(func() {
 				restoreCtx, cancel := context.WithTimeout(context.Background(), userTagRestoreTimeout)
 				defer cancel()
+				// The pool GET returns the effective view — the pool's own tags
+				// merged underneath the inherited cluster tags — so restoring
+				// that whole snapshot would write inherited cluster entries
+				// into the pool's own tag map, where they would override and
+				// mask future cluster edits. The spec only ever set the test
+				// key, so the restore is only its deletion; other keys were
+				// never touched. The read-back below verifies against the
+				// effective view, which must return to the original.
+				restore := map[string]*string{userTagPoolKey: nil}
 				Expect(verifiers.UpdateNodePoolTags(restoreCtx, d.tc.Connection(), d.clusterID, d.poolID,
-					tagRestore(originalPool, userTagPoolKey))).
+					restore)).
 					NotTo(HaveOccurred(), "restoring machine pool tags")
 				Eventually(func() (map[string]string, error) {
 					return verifiers.GetNodePoolUserTags(restoreCtx, d.tc.Connection(), d.clusterID, d.poolID)
