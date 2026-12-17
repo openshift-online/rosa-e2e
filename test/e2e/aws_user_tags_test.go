@@ -40,13 +40,17 @@ const (
 	userTagOCMPollInterval = 10 * time.Second
 	userTagPropagation     = 5 * time.Minute
 	userTagPropagationPoll = 15 * time.Second
+	userTagRestoreTimeout  = 2 * time.Minute
 )
 
-// userTagContext carries the shared setup the tag specs need.
+// userTagContext carries the shared setup the tag specs need, including the
+// worker baseline verified non-empty during setup — the identity set every
+// later assertion must observe unchanged.
 type userTagContext struct {
 	tc        *framework.TestContext
 	poolID    string
 	clusterID string
+	workerIDs []string
 }
 
 // setupUserTags runs the gates common to both specs: prerequisites, version,
@@ -82,6 +86,16 @@ func setupUserTags(ctx context.Context) *userTagContext {
 		Skip("autoscaling row: the pool's worker identities churn by design, ID stability is not assertable")
 	}
 
+	// On shared-VPC rows the workers live in the tenant's account, which the
+	// profile credentials cannot see: discovery would report an empty pool
+	// and the readiness gate below would misreport that as a pool failure.
+	// Worker visibility itself cannot be probed separately — no instances is
+	// indistinguishable from an invisible pool — so gate on the row's
+	// configuration and skip visibly instead.
+	if os.Getenv("FEATURE_SHARED_VPC") == "true" {
+		Skip("shared-VPC row: workers live in the tenant account, invisible to the profile credentials")
+	}
+
 	By("Selecting a ready, stable machine pool")
 	pools, err := tc.Connection().ClustersMgmt().V1().Clusters().Cluster(cfg.ClusterID).
 		NodePools().List().SendContext(ctx)
@@ -105,16 +119,22 @@ func setupUserTags(ctx context.Context) *userTagContext {
 	Expect(err).NotTo(HaveOccurred())
 	running := verifiers.RunningInstanceIDs(instances)
 	Expect(running).NotTo(BeEmpty(),
-		"target pool %s has no running workers; pool readiness is a prerequisite of tag verification")
+		"target pool %s has no running workers; pool readiness is a prerequisite of tag verification", poolID)
 
 	GinkgoWriter.Printf("day-2 tag target: pool %s with running instances %v (version %s)\n", poolID, running, rawVersion)
-	return &userTagContext{tc: tc, poolID: poolID, clusterID: cfg.ClusterID}
+	return &userTagContext{tc: tc, poolID: poolID, clusterID: cfg.ClusterID, workerIDs: running}
 }
 
 // expectWorkerTags asserts the tag value on every recorded worker while
 // checking, on every poll, that the running instance-ID set is unchanged:
-// propagation must not roll out or replace workers.
-func (d *userTagContext) expectWorkerTags(ctx context.Context, workerIDs []string, key, value string) {
+// propagation must not roll out or replace workers. A worker-identity change
+// is terminal (StopTrying) — retrying would let a later poll match the new
+// set and discard the violation; only tag mismatches and recoverable
+// discovery errors stay retryable.
+func (d *userTagContext) expectWorkerTags(ctx context.Context, key, value string) {
+	workerIDs := d.workerIDs
+	Expect(workerIDs).NotTo(BeEmpty(), "worker baseline must be nonempty before tag verification")
+
 	Eventually(func() error {
 		instances, err := verifiers.GetPoolInstances(ctx, d.tc.EC2Client(), d.clusterID, d.poolID)
 		if err != nil {
@@ -122,8 +142,8 @@ func (d *userTagContext) expectWorkerTags(ctx context.Context, workerIDs []strin
 		}
 		current := verifiers.RunningInstanceIDs(instances)
 		if !reflect.DeepEqual(current, workerIDs) {
-			return fmt.Errorf("worker identities changed during the tag edit: before %v, after %v",
-				workerIDs, current)
+			return StopTrying(fmt.Sprintf(
+				"worker identities changed during the tag edit: before %v, after %v", workerIDs, current))
 		}
 		for _, instance := range instances {
 			if instance.State == nil || instance.State.Name != types.InstanceStateNameRunning {
@@ -191,15 +211,14 @@ var _ = Describe("AWS User Tags", labels.High, labels.Positive, labels.HCP,
 			Expect(poolTags).NotTo(HaveKey(userTagClusterKey),
 				"target pool must not override the cluster-level test tag")
 
-			instances, err := verifiers.GetPoolInstances(ctx, d.tc.EC2Client(), d.clusterID, d.poolID)
-			Expect(err).NotTo(HaveOccurred())
-			workerIDs := verifiers.RunningInstanceIDs(instances)
-
 			// Restore registered before the first edit so the original state —
 			// including the row's usage-* provisioning tags — is recovered even
-			// when an assertion fails, and verified against OCM.
+			// when an assertion fails, and verified against OCM. The restore
+			// gets a finite deadline so a stalled OCM request cannot hang the
+			// cleanup (the Eventually timeout does not bound the request).
 			DeferCleanup(func() {
-				restoreCtx := context.Background()
+				restoreCtx, cancel := context.WithTimeout(context.Background(), userTagRestoreTimeout)
+				defer cancel()
 				Expect(verifiers.UpdateClusterTags(restoreCtx, d.tc.Connection(), d.clusterID,
 					tagRestore(original, userTagClusterKey))).
 					NotTo(HaveOccurred(), "restoring cluster tags")
@@ -220,7 +239,7 @@ var _ = Describe("AWS User Tags", labels.High, labels.Positive, labels.HCP,
 				}, userTagOCMPollTimeout, userTagOCMPollInterval).Should(
 					Equal(mergeTags(original, map[string]string{userTagClusterKey: value})),
 					"OCM must reflect the cluster tag edit")
-				d.expectWorkerTags(ctx, workerIDs, userTagClusterKey, value)
+				d.expectWorkerTags(ctx, userTagClusterKey, value)
 			}
 		})
 
@@ -239,12 +258,9 @@ var _ = Describe("AWS User Tags", labels.High, labels.Positive, labels.HCP,
 			Expect(originalPool).NotTo(HaveKey(userTagPoolKey),
 				"target pool must not already carry the test tag")
 
-			instances, err := verifiers.GetPoolInstances(ctx, d.tc.EC2Client(), d.clusterID, d.poolID)
-			Expect(err).NotTo(HaveOccurred())
-			workerIDs := verifiers.RunningInstanceIDs(instances)
-
 			DeferCleanup(func() {
-				restoreCtx := context.Background()
+				restoreCtx, cancel := context.WithTimeout(context.Background(), userTagRestoreTimeout)
+				defer cancel()
 				Expect(verifiers.UpdateNodePoolTags(restoreCtx, d.tc.Connection(), d.clusterID, d.poolID,
 					tagRestore(originalPool, userTagPoolKey))).
 					NotTo(HaveOccurred(), "restoring machine pool tags")
@@ -264,7 +280,7 @@ var _ = Describe("AWS User Tags", labels.High, labels.Positive, labels.HCP,
 				}, userTagOCMPollTimeout, userTagOCMPollInterval).Should(
 					Equal(mergeTags(originalPool, map[string]string{userTagPoolKey: value})),
 					"OCM must reflect the machine pool tag edit")
-				d.expectWorkerTags(ctx, workerIDs, userTagPoolKey, value)
+				d.expectWorkerTags(ctx, userTagPoolKey, value)
 			}
 		})
 	})
