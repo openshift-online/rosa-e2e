@@ -38,9 +38,24 @@ const (
 	clusterIDTagKey   = "api.openshift.com/id"
 )
 
+// validateOCMID rejects IDs that could inject path segments: empty, or
+// containing "/", ".", "..", or whitespace. OCM cluster and node-pool IDs
+// are alphanumeric with dashes, so this allow-lists the supported formats
+// at the trust boundary instead of relying on PathEscape (which leaves dot
+// segments unchanged).
+func validateOCMID(id string) error {
+	if id == "" || strings.ContainsAny(id, "/ \t") || id == "." || id == ".." || strings.Contains(id, ".") {
+		return fmt.Errorf("invalid resource ID %q", id)
+	}
+	return nil
+}
+
 // GetClusterUserTags returns the customer-managed cluster AWS tags
 // (protected/system keys omitted).
 func GetClusterUserTags(ctx context.Context, conn *sdk.Connection, clusterID string) (map[string]string, error) {
+	if err := validateOCMID(clusterID); err != nil {
+		return nil, err
+	}
 	return getUserTags(ctx, conn, clustersMgmtPath+url.PathEscape(clusterID), clusterAWSField)
 }
 
@@ -48,6 +63,12 @@ func GetClusterUserTags(ctx context.Context, conn *sdk.Connection, clusterID str
 // the effective set: the pool's own tags merged underneath the cluster
 // tags, with the pool value winning on a conflicting key.
 func GetNodePoolUserTags(ctx context.Context, conn *sdk.Connection, clusterID, poolID string) (map[string]string, error) {
+	if err := validateOCMID(clusterID); err != nil {
+		return nil, err
+	}
+	if err := validateOCMID(poolID); err != nil {
+		return nil, err
+	}
 	path := clustersMgmtPath + url.PathEscape(clusterID) + "/node_pools/" + url.PathEscape(poolID)
 	return getUserTags(ctx, conn, path, nodePoolAWSField)
 }
@@ -91,12 +112,21 @@ func parseUserTags(body []byte, field string) (map[string]string, error) {
 // a string value sets or updates the key, a nil value deletes it. Keys not
 // mentioned are left untouched (merge semantics).
 func UpdateClusterTags(ctx context.Context, conn *sdk.Connection, clusterID string, changes map[string]*string) error {
+	if err := validateOCMID(clusterID); err != nil {
+		return err
+	}
 	return patchTags(ctx, conn, clustersMgmtPath+url.PathEscape(clusterID), clusterAWSField, changes)
 }
 
 // UpdateNodePoolTags applies nullable tag changes to a node pool's
 // aws_node_pool.tags with the same merge semantics.
 func UpdateNodePoolTags(ctx context.Context, conn *sdk.Connection, clusterID, poolID string, changes map[string]*string) error {
+	if err := validateOCMID(clusterID); err != nil {
+		return err
+	}
+	if err := validateOCMID(poolID); err != nil {
+		return err
+	}
 	path := clustersMgmtPath + url.PathEscape(clusterID) + "/node_pools/" + url.PathEscape(poolID)
 	return patchTags(ctx, conn, path, nodePoolAWSField, changes)
 }

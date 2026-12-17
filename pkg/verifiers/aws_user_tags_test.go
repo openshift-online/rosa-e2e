@@ -69,8 +69,14 @@ func TestTagsPatchBody(t *testing.T) {
 	if awsFields.Tags["set"] == nil || *awsFields.Tags["set"] != "value" {
 		t.Error(`expected set="value"`)
 	}
-	if awsFields.Tags["delete"] != nil {
-		t.Error("expected delete=null")
+	if awsFields.Tags["update"] == nil || *awsFields.Tags["update"] != "new" {
+		t.Error(`expected update="new"`)
+	}
+	// Two-value lookup: a missing key also reads as nil, so require the
+	// key to exist AND hold an explicit null.
+	deleted, ok := awsFields.Tags["delete"]
+	if !ok || deleted != nil {
+		t.Error("expected delete key present with null value")
 	}
 
 	// Node-pool field shape.

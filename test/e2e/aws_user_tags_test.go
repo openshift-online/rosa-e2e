@@ -114,12 +114,31 @@ func setupUserTags(ctx context.Context) *userTagContext {
 
 	// Pool readiness is its own failure (the Dec 7 CLI-suite lesson): a
 	// pool that never reported running workers cannot support the
-	// propagation assertion and must fail loudly rather than skip.
-	instances, err := verifiers.GetPoolInstances(ctx, tc.EC2Client(), cfg.ClusterID, poolID)
-	Expect(err).NotTo(HaveOccurred())
-	running := verifiers.RunningInstanceIDs(instances)
-	Expect(running).NotTo(BeEmpty(),
-		"target pool %s has no running workers; pool readiness is a prerequisite of tag verification", poolID)
+	// propagation assertion and must fail loudly rather than skip. The
+	// baseline must also be stable — every live instance running, with
+	// only stale terminated residue tolerated — or the first EC2 poll
+	// would report churn the tag edit never caused.
+	var running []string
+	Eventually(func(ctx context.Context) ([]string, error) {
+		instances, err := verifiers.GetPoolInstances(ctx, tc.EC2Client(), cfg.ClusterID, poolID)
+		if err != nil {
+			return nil, err
+		}
+		for _, instance := range instances {
+			if instance.State == nil {
+				return nil, fmt.Errorf("instance %s reported no state", *instance.InstanceId)
+			}
+			switch instance.State.Name {
+			case types.InstanceStateNameRunning, types.InstanceStateNameTerminated:
+			default:
+				return nil, fmt.Errorf("instance %s is %s; waiting for a stable baseline before any tag edit",
+					*instance.InstanceId, instance.State.Name)
+			}
+		}
+		running = verifiers.RunningInstanceIDs(instances)
+		return running, nil
+	}, userTagPropagation, userTagPropagationPoll).WithContext(ctx).ShouldNot(BeEmpty(),
+		"target pool %s has no stable running workers; pool readiness is a prerequisite of tag verification", poolID)
 
 	GinkgoWriter.Printf("day-2 tag target: pool %s with running instances %v (version %s)\n", poolID, running, rawVersion)
 	return &userTagContext{tc: tc, poolID: poolID, clusterID: cfg.ClusterID, workerIDs: running}
@@ -141,7 +160,7 @@ func (d *userTagContext) expectWorkerTags(ctx context.Context, key, value string
 	workerIDs := d.workerIDs
 	Expect(workerIDs).NotTo(BeEmpty(), "worker baseline must be nonempty before tag verification")
 
-	Eventually(func() error {
+	Eventually(func(ctx context.Context) error {
 		instances, err := verifiers.GetPoolInstances(ctx, d.tc.EC2Client(), d.clusterID, d.poolID)
 		if err != nil {
 			return err
@@ -245,12 +264,27 @@ var _ = Describe("AWS User Tags", labels.High, labels.Positive, labels.HCP,
 			DeferCleanup(func() {
 				restoreCtx, cancel := context.WithTimeout(context.Background(), userTagRestoreTimeout)
 				defer cancel()
-				Expect(verifiers.UpdateClusterTags(restoreCtx, d.tc.Connection(), d.clusterID,
-					tagRestore(original, userTagClusterKey))).
-					NotTo(HaveOccurred(), "restoring cluster tags")
-				Eventually(func() (map[string]string, error) {
-					return verifiers.GetClusterUserTags(restoreCtx, d.tc.Connection(), d.clusterID)
-				}, userTagOCMPollTimeout, userTagOCMPollInterval).Should(Equal(original),
+				// Ambiguous PATCH errors (applied but response lost, transient
+				// OCM hiccup) retry within the deadline after reading the
+				// current state: only a fixture still carrying the test tag
+				// keeps retrying; permanent errors stay visible via the
+				// final attempt's failure.
+				Eventually(func() bool {
+					if err := verifiers.UpdateClusterTags(restoreCtx, d.tc.Connection(), d.clusterID,
+						tagRestore(original, userTagClusterKey)); err == nil {
+						return true
+					}
+					current, readErr := verifiers.GetClusterUserTags(restoreCtx, d.tc.Connection(), d.clusterID)
+					if readErr != nil {
+						return false
+					}
+					_, stillEdited := current[userTagClusterKey]
+					return !stillEdited
+				}, userTagRestoreTimeout, userTagOCMPollInterval).Should(BeTrue(),
+					"cluster tag restore must succeed or the fixture must already be clean")
+				Eventually(func(ctx context.Context) (map[string]string, error) {
+					return verifiers.GetClusterUserTags(ctx, d.tc.Connection(), d.clusterID)
+				}, userTagOCMPollTimeout, userTagOCMPollInterval).WithContext(restoreCtx).Should(Equal(original),
 					"cluster tags must return to the original set after the restore")
 			})
 
@@ -260,9 +294,9 @@ var _ = Describe("AWS User Tags", labels.High, labels.Positive, labels.HCP,
 					tagChanges(map[string]string{userTagClusterKey: value}))).
 					NotTo(HaveOccurred(), "editing cluster tags via OCM")
 				// OCM read-back is a step along the way, never the assertion.
-				Eventually(func() (map[string]string, error) {
+				Eventually(func(ctx context.Context) (map[string]string, error) {
 					return verifiers.GetClusterUserTags(ctx, d.tc.Connection(), d.clusterID)
-				}, userTagOCMPollTimeout, userTagOCMPollInterval).Should(
+				}, userTagOCMPollTimeout, userTagOCMPollInterval).WithContext(ctx).Should(
 					Equal(mergeTags(original, map[string]string{userTagClusterKey: value})),
 					"OCM must reflect the cluster tag edit")
 				d.expectWorkerTags(ctx, userTagClusterKey, value)
@@ -295,13 +329,25 @@ var _ = Describe("AWS User Tags", labels.High, labels.Positive, labels.HCP,
 				// key, so the restore is only its deletion; other keys were
 				// never touched. The read-back below verifies against the
 				// effective view, which must return to the original.
-				restore := map[string]*string{userTagPoolKey: nil}
-				Expect(verifiers.UpdateNodePoolTags(restoreCtx, d.tc.Connection(), d.clusterID, d.poolID,
-					restore)).
-					NotTo(HaveOccurred(), "restoring machine pool tags")
-				Eventually(func() (map[string]string, error) {
-					return verifiers.GetNodePoolUserTags(restoreCtx, d.tc.Connection(), d.clusterID, d.poolID)
-				}, userTagOCMPollTimeout, userTagOCMPollInterval).Should(Equal(originalPool),
+				// Ambiguous PATCH errors retry within the deadline after
+				// reading the effective view; the delta stays deletion-only.
+				Eventually(func() bool {
+					restore := map[string]*string{userTagPoolKey: nil}
+					if err := verifiers.UpdateNodePoolTags(restoreCtx, d.tc.Connection(), d.clusterID, d.poolID,
+						restore); err == nil {
+						return true
+					}
+					current, readErr := verifiers.GetNodePoolUserTags(restoreCtx, d.tc.Connection(), d.clusterID, d.poolID)
+					if readErr != nil {
+						return false
+					}
+					_, stillEdited := current[userTagPoolKey]
+					return !stillEdited
+				}, userTagRestoreTimeout, userTagOCMPollInterval).Should(BeTrue(),
+					"machine pool tag restore must succeed or the fixture must already be clean")
+				Eventually(func(ctx context.Context) (map[string]string, error) {
+					return verifiers.GetNodePoolUserTags(ctx, d.tc.Connection(), d.clusterID, d.poolID)
+				}, userTagOCMPollTimeout, userTagOCMPollInterval).WithContext(restoreCtx).Should(Equal(originalPool),
 					"machine pool tags must return to the original set after the restore")
 			})
 
@@ -310,9 +356,9 @@ var _ = Describe("AWS User Tags", labels.High, labels.Positive, labels.HCP,
 				Expect(verifiers.UpdateNodePoolTags(ctx, d.tc.Connection(), d.clusterID, d.poolID,
 					tagChanges(map[string]string{userTagPoolKey: value}))).
 					NotTo(HaveOccurred(), "editing machine pool tags via OCM")
-				Eventually(func() (map[string]string, error) {
+				Eventually(func(ctx context.Context) (map[string]string, error) {
 					return verifiers.GetNodePoolUserTags(ctx, d.tc.Connection(), d.clusterID, d.poolID)
-				}, userTagOCMPollTimeout, userTagOCMPollInterval).Should(
+				}, userTagOCMPollTimeout, userTagOCMPollInterval).WithContext(ctx).Should(
 					Equal(mergeTags(originalPool, map[string]string{userTagPoolKey: value})),
 					"OCM must reflect the machine pool tag edit")
 				d.expectWorkerTags(ctx, userTagPoolKey, value)
