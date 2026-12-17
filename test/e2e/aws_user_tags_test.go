@@ -130,7 +130,13 @@ func setupUserTags(ctx context.Context) *userTagContext {
 // propagation must not roll out or replace workers. A worker-identity change
 // is terminal (StopTrying) — retrying would let a later poll match the new
 // set and discard the violation; only tag mismatches and recoverable
-// discovery errors stay retryable.
+// discovery errors stay retryable. Any live non-running instance during the
+// edit is likewise terminal: the spec's premise is that a tag edit causes no
+// instance churn, so a pending/stopping/stopped/shutting-down worker — even
+// alongside an unchanged running set — means that premise broke. Only stale
+// terminated instances are ignored (DescribeInstances returns them long
+// after replacement, and they are indistinguishable from months-old
+// residue); the running-set identity check is the guard for those.
 func (d *userTagContext) expectWorkerTags(ctx context.Context, key, value string) {
 	workerIDs := d.workerIDs
 	Expect(workerIDs).NotTo(BeEmpty(), "worker baseline must be nonempty before tag verification")
@@ -146,8 +152,21 @@ func (d *userTagContext) expectWorkerTags(ctx context.Context, key, value string
 				"worker identities changed during the tag edit: before %v, after %v", workerIDs, current))
 		}
 		for _, instance := range instances {
-			if instance.State == nil || instance.State.Name != types.InstanceStateNameRunning {
+			if instance.State == nil {
+				return StopTrying(fmt.Sprintf("instance %s reported no state during the tag edit",
+					*instance.InstanceId))
+			}
+			switch instance.State.Name {
+			case types.InstanceStateNameRunning:
+				// The workers under verification: check the tag.
+			case types.InstanceStateNameTerminated:
+				// Stale DescribeInstances residue; the running-set identity
+				// check above is the guard for replacements.
 				continue
+			default:
+				return StopTrying(fmt.Sprintf(
+					"instance %s is %s during the tag edit; a tag edit must not cause instance churn",
+					*instance.InstanceId, instance.State.Name))
 			}
 			actual, found := verifiers.InstanceTagValue(instance, key)
 			if !found || actual != value {
