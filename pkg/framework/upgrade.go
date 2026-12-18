@@ -65,7 +65,8 @@ func WaitForUpgradeComplete(conn *sdk.Connection, clusterID, targetVersion strin
 // InitiateClusterUpgrade starts a cluster upgrade for Classic clusters via the OCM API.
 // Classic clusters use the top-level UpgradePolicies endpoint (not ControlPlane).
 func InitiateClusterUpgrade(conn *sdk.Connection, clusterID, targetVersion string) error {
-	nextRun := time.Now().Add(5 * time.Minute).UTC()
+	// OCM requires five minutes of lead time when it receives the request.
+	nextRun := time.Now().Add(10 * time.Minute).UTC()
 
 	policy, err := cmv1.NewUpgradePolicy().
 		Version(targetVersion).
