@@ -40,8 +40,11 @@ out of the step 2 history and the step 3 figures already computed. Do not issue
 a second history query, re-derive a rate by another route, or print a figure
 that differs from the summary's.
 
-Emit one row per configured category in the pinned registry, in registry order,
-carrying:
+Emit one row per configured category in the pinned registry, in the same
+health-band order the summary's mandatory pre-composition sort produced —
+green (:large_green_circle:) first, then yellow (:large_yellow_circle:), then
+red (:red_circle:), then white (:white_circle:) last; within a band pass rate
+descending, then by name — carrying:
 
 - the category display name from the registry and its step 3 health emoji —
   `:white_circle:` for any category without a computed rate, which covers both

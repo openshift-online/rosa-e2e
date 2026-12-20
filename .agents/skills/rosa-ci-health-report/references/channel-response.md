@@ -101,8 +101,9 @@ coincides with the band order.
   [category-breakdown.md](category-breakdown.md)) whenever any informing-only
   category was held out of the inline list, the overflow rule shed any
   per-category `(jobs)` link, or the oversized-registry last resort moved a line
-  to the thread: the breakdown reply lists every category in registry order
-  **with** its link, so the held-out informing-only categories and any shed
+  to the thread: the breakdown reply lists every category in the same
+  health-band order as the summary **with** its link, so the held-out
+  informing-only categories and any shed
   click-through stay reachable. Omit the clause and the reply only when the inline
   list already is the complete view — no informing-only category exists and every
   inline line kept its link.
@@ -219,8 +220,9 @@ as soon as the draft fits:
 Whenever any per-category link is dropped, append `full breakdown in thread
 ({total} categories)` to the footer in its canonical position and compose the
 complete category breakdown reply (see
-[category-breakdown.md](category-breakdown.md)): it lists every category in
-registry order **with** its `(jobs)` link, so the click-through the inline lines
+[category-breakdown.md](category-breakdown.md)): it lists every category in the
+same health-band order as the summary **with** its `(jobs)` link, so the
+click-through the inline lines
 shed is still one tap away. When no link is dropped **and** no informing-only
 category was held out — the draft fit with every link and every configured
 category is a line — the inline list is the complete view: emit no breakdown
@@ -408,7 +410,8 @@ the red line kept its link — red is where click-through matters most. Every
 configured category keeps its own line in the first message, in color-band order;
 the headline block, the footer and every rate stand unchanged. Because links were
 shed, the footer carries the complete-breakdown pointer and the complete category
-breakdown reply lists every category in registry order **with** its `(jobs)`
+breakdown reply lists every category in the same health-band order as the
+summary **with** its `(jobs)`
 link, so no click-through is lost.
 
 *All categories green and the report is delivered:* the same three-line
