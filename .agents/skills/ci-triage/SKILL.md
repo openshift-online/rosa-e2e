@@ -34,8 +34,18 @@ Read each reference when the step that needs it begins, not all at once.
 
 ## Prerequisites check (fail fast, before any work)
 
+Common to every mode (the sweep is the Python collector):
+
 ```bash
-for c in jq curl gh git python3; do command -v "$c" >/dev/null || { echo "$c missing from PATH — install it first"; exit 1; }; done
+command -v python3 >/dev/null || { echo "python3 missing from PATH — install it first"; exit 1; }
+python3 -c "import yaml" 2>/dev/null || { echo "PyYAML missing — the collector needs it to read the registry"; exit 1; }
+```
+
+Continuous mode additionally uses the agent tooling — check these only when
+starting the team, so the one-shot mode is not blocked by a missing `gh`:
+
+```bash
+for c in jq curl gh git; do command -v "$c" >/dev/null || { echo "$c missing from PATH — required in continuous mode"; exit 1; }; done
 # The collector ships with the rosa-ci-health-report skill in the same
 # .agents/skills tree; resolve it relative to this skill's directory:
 #   <skills-dir>/rosa-ci-health-report/scripts/collect_history.py
@@ -68,17 +78,23 @@ Run a single sweep and report. No agents, no loop:
 
 1. Read [references/job-registry.md](references/job-registry.md) and run the
    collector sweep over the full registry.
-2. Compare against the previous sweep's snapshot in
-   `/tmp/ci-triage-state.json` (a first run has no comparison - report the
-   baseline).
+2. Compare against the previous one-shot snapshot in
+   `/tmp/ci-triage-oneshot-state.json` (a first run has no comparison - report
+   the baseline). One-shot snapshots are **separate** from the continuous
+   watch's `/tmp/ci-triage-state.json`, which the status-checker owns - a
+   one-shot run during a watch must never consume or overwrite the watch's
+   change stream.
 3. Report: jobs whose latest result or trend **changed** since the last
    snapshot (new failures, recoveries, newly persistent failures), plus a
    one-line rollup of the current state. Persistent failures (2+ consecutive
    failed builds, the collector's `consecutive_failures`) lead the report.
-4. Update the snapshot.
+4. Update the one-shot snapshot: merge per job, keeping each job's last valid
+   state when its current fetch failed (a `fetch_error` never erases known
+   state - otherwise the next successful fetch cannot be recognized as a
+   recovery).
 
-Keep the report scannable: job name, latest result, trend, Prow link - not
-walls of text.
+Keep the report scannable: job name, latest result (the collector's
+`latest_build`), trend, Prow link - not walls of text.
 
 ## Continuous mode: start the team
 
@@ -92,8 +108,12 @@ When the operator starts CI triage:
    **jira-implementer** (self-looping: polls implementation-ready Jira issues
    and shepherds open PRs). Each agent's full prompt spec lives in its
    `references/agents/*.md` file - read it and include it in the spawn prompt.
-3. Register a scheduled wake-up for the log-analyzer (every 15 minutes: check
-   with the team lead for new failures to investigate).
+3. Register a **backup wake-up for each self-looping agent**, so a dropped
+   agent cannot silently stop monitoring: for the log-analyzer every 15
+   minutes ("check with the team lead for new failures to investigate"), and
+   for the status-checker every 15 minutes ("if your last sweep completed
+   more than 15 minutes ago, run a sweep now") - the checker's own loop is
+   the primary driver; the wake-up only catches a loop that died.
 4. Do an initial sweep and present the baseline to the operator.
 
 **Agent stability rules** (agents crash when overloaded - these are
@@ -184,10 +204,21 @@ posting - the operator posts it.
 This skill lives under `.agents/skills/` (the agent-generic location: Codex
 discovers it natively, and Chai's workspace manager installs it into both
 `.claude/skills/` and `.agents/skills/` on pods regardless of where it comes
-from). For a local Claude Code walkthrough, create an **uncommitted** symlink
-`mkdir -p .claude && ln -sfn ../.agents/skills .claude/skills` - never commit
-that symlink: Chai's clone reads refuse symlinked skill directories, and the
-workspace bundle extracts regular files only.
+from). For a local Claude Code walkthrough, link the skill tree into
+`.claude/skills` - but check what is already there first: if `.claude/skills`
+already exists as a real directory (with skills inside it), `ln -sfn` would
+nest a `skills` symlink *inside* it and the new skill would not be discovered.
+In that case stop and ask the operator how to proceed - do not merge, move or
+delete existing skill directories:
+
+```bash
+mkdir -p .claude
+[ ! -e .claude/skills ] && ln -sfn ../.agents/skills .claude/skills
+ls -l .claude/skills   # verify it is the symlink, not a nested one
+```
+
+Never commit the symlink: Chai's clone reads refuse symlinked skill
+directories, and the workspace bundle extracts regular files only.
 
 1. **One-shot mode is the local test path** - no experimental features
    needed: `check CI status` runs the collector sweep (the committed, tested
@@ -209,7 +240,7 @@ workspace bundle extracts regular files only.
   agents crash on compound multi-step instructions - send sequential single
   tasks instead.
 - **Status-checker stops after one sweep**: the spawn prompt must include the
-  explicit `sleep 600` loop; the scheduled wake-up is the backup. Do not
+  explicit `sleep 600` loop; the registered backup wake-up revives it. Do not
   spend the session repeatedly restarting it.
 - **Log-analyzer doesn't run**: it needs initial work in the spawn prompt,
   not a follow-up message; it also gets the scheduled wake-ups.

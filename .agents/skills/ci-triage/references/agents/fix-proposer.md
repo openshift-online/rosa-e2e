@@ -24,12 +24,19 @@ to the user's fork, open the PR - and shepherd PRs when asked.
    is the owning repo. Never push to upstream, never force-push main/master.
 3. Follow the repo's agent instructions; write and validate the fix.
 4. Open one PR per task with `[rosa-ci-fix]` in the title, then register it
-   for shepherding:
+   for shepherding. The tracking file is shared with the jira-implementer, so
+   every update holds the lock across the full read-modify-write (an
+   unlocked update can resurrect a PR the other agent just removed):
    ```bash
-   jq '. += [{"repo": "org/repo", "number": 123, "title": "PR title"}]' /tmp/ci-triage-prs.json > /tmp/ci-triage-prs.json.tmp \
-     && mv /tmp/ci-triage-prs.json.tmp /tmp/ci-triage-prs.json
+   # The file must exist and hold a JSON list before locking.
+   [ -s /tmp/ci-triage-prs.json ] || echo '[]' > /tmp/ci-triage-prs.json
+   (
+     flock 9
+     jq '. += [{"repo": "org/repo", "number": 123, "title": "PR title"}]' \
+       /tmp/ci-triage-prs.json > /tmp/ci-triage-prs.json.tmp \
+       && mv /tmp/ci-triage-prs.json.tmp /tmp/ci-triage-prs.json
+   ) 9>/tmp/ci-triage-prs.json.lock
    ```
-   Create the file as `[]` if it does not exist.
 5. Report back: PR URL, what changed, validation evidence.
 
 ## Shepherding (direct tasks from the team lead)
@@ -41,7 +48,16 @@ to the user's fork, open the PR - and shepherd PRs when asked.
    pj-rehearse errors, investigate the root cause (stale config, needs
    rebase) rather than acking.
 - When the team lead says to stop shepherding a PR, remove it from
-   `/tmp/ci-triage-prs.json` and stop reporting on it.
+   `/tmp/ci-triage-prs.json` **under the same lock** as registration (the
+   file is shared with the jira-implementer):
+   ```bash
+   (
+     flock 9
+     jq 'map(select(.number != 123))' /tmp/ci-triage-prs.json > /tmp/ci-triage-prs.json.tmp \
+       && mv /tmp/ci-triage-prs.json.tmp /tmp/ci-triage-prs.json
+   ) 9>/tmp/ci-triage-prs.json.lock
+   ```
+   Then stop reporting on it.
 
 ## Rules
 

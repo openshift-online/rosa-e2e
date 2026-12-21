@@ -29,10 +29,14 @@ python3 "${SKILLS_DIR}/rosa-ci-health-report/scripts/collect_history.py" \
 
 The sweep takes minutes for the full registry. Its output is compact per-job
 JSON (per-window pass/fail counts, completeness flags, `consecutive_failures`,
-`last_failure` with Prow URL) - read [the collector's
+`last_failure` and `latest_build` with Prow URLs) - read [the collector's
 contract](../../rosa-ci-health-report/references/collect-history.md) for the
-exact shape. Two rules from that contract apply verbatim here:
+exact shape. Rules that apply verbatim here:
 
+- **Write each sweep to a unique output file** (e.g. append the shell PID:
+  `--out "/tmp/ci-triage-history.$$.json"`), consume it, then delete it - two
+  overlapping sweeps (one-shot during a watch) must never read each other's
+  output.
 - A failed or denied retrieval is a per-job `fetch_error` marker, never a
   silent skip; never treat a fetch error as "no runs".
 - If a sweep pinned a registry revision (e.g. mid-run upstream change),
@@ -40,14 +44,24 @@ exact shape. Two rules from that contract apply verbatim here:
 
 ## Trend semantics
 
-For the watcher's purposes, map the collector's figures to triage language:
+For the watcher's purposes, map the collector's figures to triage language.
+Every complete job state has exactly one mapping:
 
 - `consecutive_failures >= 2` → **PERSISTENT** (needs team-lead attention)
+- `consecutive_failures == 1` → **new failure** (single failed build; watch
+  the next build - report the change, not an escalation)
 - `consecutive_failures == 0` and current window has failures → **flaky**
-- current window all passes → **stable**
+- `consecutive_failures == 0` and current window all passes → **stable**
+- complete current window with zero completed builds → **no runs** (report as
+  quiet - neither healthy nor failing)
 - incomplete current window → **unknown data** (counts toward partial
   coverage, never reported as healthy or failing)
-- `fetch_error` → **no data** (not a failure)
+- `fetch_error` → **no data** (not a failure; never overwrites the last known
+  state in a snapshot)
+
+The `latest_build` field (newest completed build: ID, result, Prow URL,
+whatever the result) is what "latest result" reporting uses - `last_failure`
+cannot identify the latest build when it passed.
 
 ## Prow links
 

@@ -59,5 +59,5 @@
 **Step**: rosa-e2e-test
 **Signal**: Ginkgo test failure with `Expected ... to equal ...` or similar assertion
 **Root cause**: Test code bug or environment change
-**Fix**: Fix in `openshift-online/rosa-e2e` repo under `pkg/tests/`
+**Fix**: Fix in `openshift-online/rosa-e2e` repo under `test/e2e/`
 **File**: Check JUnit XML in artifacts for the specific test name and file location

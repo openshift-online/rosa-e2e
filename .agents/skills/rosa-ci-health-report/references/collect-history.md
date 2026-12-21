@@ -61,8 +61,12 @@ any other non-terminal state) is excluded entirely as not completed.
 
 In-conversation, ingest from the script's result only the per-job aggregates
 the steps need — window pass/fail counts, completeness flags,
-`consecutive_failures`, `streak_start`, `last_failure` — and join them to the
-registry by `prow_job`. The `failed_runs_current` records stay in the output
+`consecutive_failures`, `streak_start`, `last_failure`, `latest_build` — and
+join them to the registry by `prow_job`. `latest_build` is the newest
+completed build with its ID, result, start timestamp and Prow URL, whatever
+the result (it is the only field that identifies the latest build when it
+*passed* — `last_failure` cannot); the ci-triage skill's status reporting
+consumes it. The `failed_runs_current` records stay in the output
 file on the workspace for the phase-breakdown goal (which reads it there); a
 large failure population must not be pulled into the report conversation. If
 the script itself fails or returns no result for a job, that job is a fetch
@@ -112,6 +116,7 @@ The script writes (or prints) one JSON document:
       "consecutive_failures": 0,
       "streak_start": null,
       "last_failure": {"id": "…", "state": "FAILURE", "started": "…", "url": "https://prow.ci.openshift.org/view/gs/…"},
+      "latest_build": {"id": "…", "state": "SUCCESS", "started": "…", "url": "https://prow.ci.openshift.org/view/gs/…"},
       "failed_runs_current": [{"id": "…", "state": "FAILURE", "started": "…", "completed": "…", "url": "…"}],
       "error": null
     },
