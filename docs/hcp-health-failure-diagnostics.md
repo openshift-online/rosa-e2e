@@ -54,9 +54,14 @@ request has a 2-second timeout and they share an 18-second total deadline, so al
 fit inside the budget. No pagination is followed; a continue token is reported as
 truncated. At most 12 pods and 25 warning events are published per workload, at most 32
 conditions and 32 container restart counters are read per object, at most 200 events are
-examined, and the JSON artifact is at most 512 KiB including its newline. Byte
+examined, and the JSON artifact is at most 512 KiB including its newline. Any list cut by
+one of these bounds is reported as `truncated`, pod conditions included: a pod whose
+`Ready` condition sits past the bound is published as not ready, and the truncated code is
+what tells a reader that the readiness was read from a cut list. Byte
 truncation removes the oldest warning events first, then pods, then conditions, marking
 each affected read truncated — the same preference the per-workload event bound applies.
+A read that already reports a worse outcome keeps its own code rather than being
+relabelled as merely truncated.
 
 ## Partial, forbidden and unavailable outcomes
 
@@ -70,6 +75,10 @@ guessed at by name. On an external-OIDC cluster, for instance,
 `deployment:openshift-oauth-apiserver` is `not-found` and `pods:openshift-oauth-apiserver`
 is then `not-collected`. A selector that is present but unparseable, and a CR whose
 `status` does not have the expected shape, are reported as `read-failed` instead. A
+condition field that is not typed as the CRD declares it counts as that: the condition is
+dropped rather than published with a zero value a reader would take for an observation,
+the read is `read-failed`, and the conditions beside it that did read cleanly are still
+published. An absent optional field is not malformed and is simply omitted. A
 failed read never aborts the rest of the capture and never fails the spec. Partial
 capture remains useful and does not imply a healthy resource.
 

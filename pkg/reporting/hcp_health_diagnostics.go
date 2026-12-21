@@ -215,8 +215,14 @@ func hcpHealthTransition(value metav1.Time) string {
 
 // hcpHealthUnstructuredConditions projects status.conditions of a HyperShift CR. It
 // returns the projected conditions, whether the source list was longer than the bound,
-// and whether status.conditions had the expected shape.
-func hcpHealthUnstructuredConditions(object *unstructured.Unstructured) ([]healthCondition, bool, bool) {
+// and whether everything it read had the type its field declares.
+//
+// A value that is not typed as declared makes its own condition malformed: that entry is
+// dropped and wellFormed is false, so the read is reported with the fixed read-failed
+// code rather than published as a zero value a reader would take for an observation. The
+// siblings that did read cleanly are still returned, because one malformed entry is no
+// reason to discard the evidence next to it. An absent optional field is not malformed.
+func hcpHealthUnstructuredConditions(object *unstructured.Unstructured) (projected []healthCondition, truncated, wellFormed bool) {
 	raw, found, err := unstructured.NestedFieldNoCopy(object.Object, "status", "conditions")
 	if err != nil {
 		return nil, false, false
@@ -228,23 +234,43 @@ func hcpHealthUnstructuredConditions(object *unstructured.Unstructured) ([]healt
 	if !ok {
 		return nil, false, false
 	}
-	var projected []healthCondition
+	wellFormed = true
 	seen := make(map[string]bool)
 	for _, entry := range conditions[:min(len(conditions), hcpHealthConditionLimit)] {
 		condition, ok := entry.(map[string]interface{})
 		if !ok {
+			wellFormed = false
 			continue
 		}
-		kind, _, _ := unstructured.NestedString(condition, "type")
-		status, _, _ := unstructured.NestedString(condition, "status")
-		generation, _, _ := unstructured.NestedInt64(condition, "observedGeneration")
-		transition, _, _ := unstructured.NestedString(condition, "lastTransitionTime")
+		kind, _, err := unstructured.NestedString(condition, "type")
+		if err != nil {
+			wellFormed = false
+			continue
+		}
+		status, _, err := unstructured.NestedString(condition, "status")
+		if err != nil {
+			wellFormed = false
+			continue
+		}
+		// observedGeneration and lastTransitionTime are optional: absent is normal, but a
+		// present value of the wrong type is malformed like any other, because a
+		// condition carrying a generation the CR does not hold would be read as evidence.
+		generation, _, err := unstructured.NestedInt64(condition, "observedGeneration")
+		if err != nil {
+			wellFormed = false
+			continue
+		}
+		transition, _, err := unstructured.NestedString(condition, "lastTransitionTime")
+		if err != nil {
+			wellFormed = false
+			continue
+		}
 		if safe, ok := safeCondition(hcpHealthControlPlaneConditions, kind, status, generation, transition); ok && !seen[kind] {
 			projected = append(projected, safe)
 			seen[kind] = true
 		}
 	}
-	return projected, len(conditions) > hcpHealthConditionLimit, true
+	return projected, len(conditions) > hcpHealthConditionLimit, wellFormed
 }
 
 func hcpHealthOptionalBool(object *unstructured.Unstructured, field string) *bool {
@@ -311,7 +337,7 @@ func writeHCPFailureDiagnostics(ctx context.Context, client kubernetes.Interface
 	}
 
 	if observation != nil && observation.Object != nil {
-		conditions, truncated, valid := hcpHealthUnstructuredConditions(observation.Object)
+		conditions, truncated, wellFormed := hcpHealthUnstructuredConditions(observation.Object)
 		snapshot.HostedCluster = &hcpHealthResource{
 			Source:     hcpHealthSourceVerifier,
 			ObservedAt: observation.ObservedAt.UTC(),
@@ -319,7 +345,7 @@ func writeHCPFailureDiagnostics(ctx context.Context, client kubernetes.Interface
 			Conditions: conditions,
 		}
 		switch {
-		case !valid:
+		case !wellFormed:
 			snapshot.ReadStatus["hostedCluster"] = "read-failed"
 		case truncated:
 			snapshot.ReadStatus["hostedCluster"] = "truncated"
@@ -332,15 +358,17 @@ func writeHCPFailureDiagnostics(ctx context.Context, client kubernetes.Interface
 			if err != nil {
 				return false, err
 			}
-			conditions, truncated, valid := hcpHealthUnstructuredConditions(hostedCluster)
-			if !valid {
-				return false, errDiagnosticsSerialization
-			}
+			conditions, truncated, wellFormed := hcpHealthUnstructuredConditions(hostedCluster)
 			snapshot.HostedCluster = &hcpHealthResource{
 				Source:     hcpHealthSourceSnapshot,
 				ObservedAt: time.Now().UTC(),
 				Generation: hostedCluster.GetGeneration(),
 				Conditions: conditions,
+			}
+			if !wellFormed {
+				// The conditions that read cleanly are kept, and read-failed is reported
+				// in place of any truncation because it is the worse outcome of the two.
+				return false, errDiagnosticsSerialization
 			}
 			return truncated, nil
 		})
@@ -351,10 +379,7 @@ func writeHCPFailureDiagnostics(ctx context.Context, client kubernetes.Interface
 		if err != nil {
 			return false, err
 		}
-		conditions, truncated, valid := hcpHealthUnstructuredConditions(controlPlane)
-		if !valid {
-			return false, errDiagnosticsSerialization
-		}
+		conditions, truncated, wellFormed := hcpHealthUnstructuredConditions(controlPlane)
 		snapshot.HostedControlPlane = &hcpHealthResource{
 			Source:      hcpHealthSourceSnapshot,
 			ObservedAt:  time.Now().UTC(),
@@ -362,6 +387,9 @@ func writeHCPFailureDiagnostics(ctx context.Context, client kubernetes.Interface
 			Ready:       hcpHealthOptionalBool(controlPlane, "ready"),
 			Initialized: hcpHealthOptionalBool(controlPlane, "initialized"),
 			Conditions:  conditions,
+		}
+		if !wellFormed {
+			return false, errDiagnosticsSerialization
 		}
 		return truncated, nil
 	})
@@ -424,7 +452,13 @@ func writeHCPFailureDiagnostics(ctx context.Context, client kubernetes.Interface
 				truncated := list.Continue != "" || len(pods) > hcpHealthPodLimit
 				for index, pod := range pods[:min(len(pods), hcpHealthPodLimit)] {
 					matched[pod.Name] = true
-					truncated = truncated || len(pod.Status.ContainerStatuses) > hcpHealthContainerLimit
+					// Readiness is read from the same bounded window the conditions are
+					// projected from, so a condition list past its bound is reported as
+					// truncated: that code is what tells a reader the readiness below
+					// was taken from a cut list.
+					truncated = truncated ||
+						len(pod.Status.Conditions) > hcpHealthConditionLimit ||
+						len(pod.Status.ContainerStatuses) > hcpHealthContainerLimit
 					item := hcpHealthPod{Index: index, Phase: diagnosticPodPhase(pod.Status.Phase)}
 					for _, condition := range pod.Status.Conditions[:min(len(pod.Status.Conditions), hcpHealthConditionLimit)] {
 						if condition.Type == corev1.PodReady && condition.Status == corev1.ConditionTrue {
@@ -523,6 +557,16 @@ func hcpHealthEventOwner(kind, name string, podNames map[string]map[string]bool)
 	return "", ""
 }
 
+// hcpHealthMarkTruncated records a byte-pressure reduction of a read that was otherwise
+// complete. A read already reporting a worse outcome keeps its own code: read-failed,
+// access-denied, timeout and not-found each say something a cut list does not replace.
+func hcpHealthMarkTruncated(snapshot *hcpHealthSnapshot, resource string) {
+	switch snapshot.ReadStatus[resource] {
+	case "", "complete", "truncated":
+		snapshot.ReadStatus[resource] = "truncated"
+	}
+}
+
 // hcpHealthShrink drops one element from the largest removable list, marking the affected
 // read truncated. Warning events go first and the oldest of them go first of all, which
 // is the same preference the per-workload event bound applies. It reports whether
@@ -531,27 +575,27 @@ func hcpHealthShrink(snapshot *hcpHealthSnapshot) bool {
 	for index := len(snapshot.Workloads) - 1; index >= 0; index-- {
 		if events := snapshot.Workloads[index].WarningEvents; len(events) > 0 {
 			snapshot.Workloads[index].WarningEvents = events[1:]
-			snapshot.ReadStatus["events"] = "truncated"
+			hcpHealthMarkTruncated(snapshot, "events")
 			return true
 		}
 	}
 	for index := len(snapshot.Workloads) - 1; index >= 0; index-- {
 		if pods := snapshot.Workloads[index].Pods; len(pods) > 0 {
 			snapshot.Workloads[index].Pods = pods[:len(pods)-1]
-			snapshot.ReadStatus["pods:"+snapshot.Workloads[index].Workload] = "truncated"
+			hcpHealthMarkTruncated(snapshot, "pods:"+snapshot.Workloads[index].Workload)
 			return true
 		}
 	}
 	if snapshot.HostedControlPlane != nil && len(snapshot.HostedControlPlane.Conditions) > 0 {
 		conditions := snapshot.HostedControlPlane.Conditions
 		snapshot.HostedControlPlane.Conditions = conditions[:len(conditions)-1]
-		snapshot.ReadStatus["hostedControlPlane"] = "truncated"
+		hcpHealthMarkTruncated(snapshot, "hostedControlPlane")
 		return true
 	}
 	if snapshot.HostedCluster != nil && len(snapshot.HostedCluster.Conditions) > 0 {
 		conditions := snapshot.HostedCluster.Conditions
 		snapshot.HostedCluster.Conditions = conditions[:len(conditions)-1]
-		snapshot.ReadStatus["hostedCluster"] = "truncated"
+		hcpHealthMarkTruncated(snapshot, "hostedCluster")
 		return true
 	}
 	return false

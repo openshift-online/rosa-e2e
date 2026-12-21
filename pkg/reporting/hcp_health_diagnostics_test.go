@@ -613,6 +613,173 @@ func TestHCPFailureDiagnosticsMalformedStatus(t *testing.T) {
 	}
 }
 
+// TestHCPFailureDiagnosticsMalformedConditionFields covers a condition entry whose own
+// fields are not typed as the CRD declares them. Each one must be dropped and the read
+// reported with a fixed code rather than published as a zero value, the conditions
+// beside it must survive, and an absent optional field must still mean absent.
+func TestHCPFailureDiagnosticsMalformedConditionFields(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		entry      interface{}
+		wantStatus string
+		wantTypes  []string
+		wantLast   *healthCondition
+	}{
+		{
+			name:       "type is not a string",
+			entry:      map[string]interface{}{"type": int64(1), "status": "True"},
+			wantStatus: "read-failed",
+			wantTypes:  []string{"Available", "KubeAPIServerAvailable"},
+		},
+		{
+			name:       "status is not a string",
+			entry:      map[string]interface{}{"type": "Degraded", "status": true},
+			wantStatus: "read-failed",
+			wantTypes:  []string{"Available", "KubeAPIServerAvailable"},
+		},
+		{
+			name:       "observedGeneration is not an integer",
+			entry:      map[string]interface{}{"type": "Progressing", "status": "True", "observedGeneration": "7"},
+			wantStatus: "read-failed",
+			wantTypes:  []string{"Available", "KubeAPIServerAvailable"},
+		},
+		{
+			name:       "lastTransitionTime is not a string",
+			entry:      map[string]interface{}{"type": "EtcdAvailable", "status": "True", "lastTransitionTime": int64(1766224800)},
+			wantStatus: "read-failed",
+			wantTypes:  []string{"Available", "KubeAPIServerAvailable"},
+		},
+		{
+			name:       "condition is not an object",
+			entry:      "not-a-condition",
+			wantStatus: "read-failed",
+			wantTypes:  []string{"Available", "KubeAPIServerAvailable"},
+		},
+		{
+			name:       "optional fields are absent",
+			entry:      map[string]interface{}{"type": "Progressing", "status": "True"},
+			wantStatus: "complete",
+			wantTypes:  []string{"Available", "KubeAPIServerAvailable", "Progressing"},
+			wantLast:   &healthCondition{Type: "Progressing", Status: "True"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			directory := filepath.Join(t.TempDir(), "artifacts")
+			t.Setenv("ARTIFACT_DIR", directory)
+			observed := hcpHealthHostedCluster()
+			status, ok := observed.Object["status"].(map[string]interface{})
+			if !ok {
+				t.Fatal("fixture status is not an object")
+			}
+			conditions, ok := status["conditions"].([]interface{})
+			if !ok {
+				t.Fatal("fixture conditions are not a list")
+			}
+			status["conditions"] = append(conditions, test.entry)
+			client := fake.NewClientset(hcpHealthDeployment("openshift-apiserver", 1, 0), hcpHealthDeployment("openshift-oauth-apiserver", 1, 0))
+
+			if err := WriteHCPFailureDiagnostics(context.Background(), client, hcpHealthDynamicClient(), hcpHealthScope, &HostedClusterObservation{Object: observed, ObservedAt: time.Now().UTC()}); err != nil {
+				t.Fatal(err)
+			}
+			snapshot, content := readHCPHealthArtifact(t, directory)
+			assertNoPrivateContent(t, content)
+
+			if snapshot.ReadStatus["hostedCluster"] != test.wantStatus {
+				t.Fatalf("readStatus[hostedCluster]=%q, want %q", snapshot.ReadStatus["hostedCluster"], test.wantStatus)
+			}
+			if snapshot.HostedCluster == nil {
+				t.Fatal("a malformed condition discarded the whole observation")
+			}
+			var got []string
+			for _, condition := range snapshot.HostedCluster.Conditions {
+				got = append(got, condition.Type)
+			}
+			if strings.Join(got, ",") != strings.Join(test.wantTypes, ",") {
+				t.Fatalf("published conditions %v, want %v", got, test.wantTypes)
+			}
+			if test.wantLast != nil && len(got) > 0 && snapshot.HostedCluster.Conditions[len(got)-1] != *test.wantLast {
+				t.Fatalf("absent optional fields were not preserved: %+v", snapshot.HostedCluster.Conditions[len(got)-1])
+			}
+		})
+	}
+}
+
+// TestHCPFailureDiagnosticsMalformedConditionsOnCollectorReads covers the same handling
+// on the two CRs the collector reads itself, which the observation path above cannot
+// reach: the conditions that read cleanly are published alongside the fixed code,
+// rather than the whole resource being dropped.
+func TestHCPFailureDiagnosticsMalformedConditionsOnCollectorReads(t *testing.T) {
+	malform := func(t *testing.T, object *unstructured.Unstructured, entry interface{}) *unstructured.Unstructured {
+		t.Helper()
+		status, ok := object.Object["status"].(map[string]interface{})
+		if !ok {
+			t.Fatal("fixture status is not an object")
+		}
+		conditions, ok := status["conditions"].([]interface{})
+		if !ok {
+			t.Fatal("fixture conditions are not a list")
+		}
+		status["conditions"] = append(conditions, entry)
+		return object
+	}
+	for _, test := range []struct {
+		name      string
+		resource  string
+		object    func(*testing.T) *unstructured.Unstructured
+		wantTypes []string
+	}{
+		{
+			name:     "hostedCluster read without an observation",
+			resource: "hostedCluster",
+			object: func(t *testing.T) *unstructured.Unstructured {
+				return malform(t, hcpHealthHostedCluster(), map[string]interface{}{"type": "Progressing", "status": "True", "observedGeneration": "7"})
+			},
+			wantTypes: []string{"Available", "KubeAPIServerAvailable"},
+		},
+		{
+			name:     "hostedControlPlane read",
+			resource: "hostedControlPlane",
+			object: func(t *testing.T) *unstructured.Unstructured {
+				return malform(t, hcpHealthControlPlane(), map[string]interface{}{"type": "Available", "status": "True", "observedGeneration": "3"})
+			},
+			wantTypes: []string{"EtcdAvailable", "Degraded"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			directory := filepath.Join(t.TempDir(), "artifacts")
+			t.Setenv("ARTIFACT_DIR", directory)
+			client := fake.NewClientset(hcpHealthDeployment("openshift-apiserver", 1, 0), hcpHealthDeployment("openshift-oauth-apiserver", 1, 0))
+
+			if err := WriteHCPFailureDiagnostics(context.Background(), client, hcpHealthDynamicClient(test.object(t)), hcpHealthScope, nil); err != nil {
+				t.Fatal(err)
+			}
+			snapshot, content := readHCPHealthArtifact(t, directory)
+			assertNoPrivateContent(t, content)
+
+			if snapshot.ReadStatus[test.resource] != "read-failed" {
+				t.Fatalf("readStatus[%s]=%q, want %q", test.resource, snapshot.ReadStatus[test.resource], "read-failed")
+			}
+			resource := snapshot.HostedCluster
+			if test.resource == "hostedControlPlane" {
+				resource = snapshot.HostedControlPlane
+			}
+			if resource == nil {
+				t.Fatal("a malformed condition field discarded the whole resource")
+			}
+			var got []string
+			for _, condition := range resource.Conditions {
+				got = append(got, condition.Type)
+			}
+			if strings.Join(got, ",") != strings.Join(test.wantTypes, ",") {
+				t.Fatalf("the conditions beside the malformed one were lost: %v, want %v", got, test.wantTypes)
+			}
+			if test.resource == "hostedControlPlane" && (resource.Initialized == nil || !*resource.Initialized) {
+				t.Fatal("a malformed condition field discarded the readable status fields")
+			}
+		})
+	}
+}
+
 // TestHCPFailureDiagnosticsUnclassifiedReadFailure covers the fallback read code: an
 // error that is neither a timeout, a denial nor a missing object.
 func TestHCPFailureDiagnosticsUnclassifiedReadFailure(t *testing.T) {
@@ -718,6 +885,59 @@ func TestHCPFailureDiagnosticsConditionBound(t *testing.T) {
 	}
 	if len(snapshot.HostedCluster.Conditions) != 0 {
 		t.Fatalf("conditions past the bound were published: %+v", snapshot.HostedCluster.Conditions)
+	}
+}
+
+// TestHCPFailureDiagnosticsPodConditionBound checks that a pod condition list longer
+// than the bound is reported as truncated rather than as a complete reading. The
+// readiness a reader would otherwise trust is the point: a Ready condition past the
+// bound is not read, so the pod is published with ready false and the read must say the
+// list was cut. A pod within the bound stays complete.
+func TestHCPFailureDiagnosticsPodConditionBound(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		fillers       int
+		wantStatus    string
+		wantReady     bool
+		wantPublished int
+	}{
+		{name: "ready beyond the condition bound", fillers: hcpHealthConditionLimit, wantStatus: "truncated", wantReady: false, wantPublished: 0},
+		{name: "ready within the condition bound", fillers: hcpHealthConditionLimit - 1, wantStatus: "complete", wantReady: true, wantPublished: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			directory := filepath.Join(t.TempDir(), "artifacts")
+			t.Setenv("ARTIFACT_DIR", directory)
+			pod := hcpHealthPodObject("openshift-apiserver", "openshift-apiserver-00", true, 0)
+			pod.Status.Conditions = nil
+			for index := 0; index < test.fillers; index++ {
+				pod.Status.Conditions = append(pod.Status.Conditions, corev1.PodCondition{
+					Type:   corev1.PodConditionType(fmt.Sprintf("%s%02d", hcpHealthSensitive, index)),
+					Status: corev1.ConditionTrue,
+				})
+			}
+			pod.Status.Conditions = append(pod.Status.Conditions, corev1.PodCondition{
+				Type: corev1.PodReady, Status: corev1.ConditionTrue,
+				LastTransitionTime: metav1.Date(2026, 12, 20, 11, 30, 0, 0, time.UTC),
+			})
+			client := fake.NewClientset(hcpHealthDeployment("openshift-apiserver", 1, 0), hcpHealthDeployment("openshift-oauth-apiserver", 1, 0), pod)
+
+			if err := WriteHCPFailureDiagnostics(context.Background(), client, hcpHealthDynamicClient(), hcpHealthScope, nil); err != nil {
+				t.Fatal(err)
+			}
+			snapshot, content := readHCPHealthArtifact(t, directory)
+			assertNoPrivateContent(t, content)
+
+			if snapshot.ReadStatus["pods:openshift-apiserver"] != test.wantStatus {
+				t.Fatalf("readStatus[pods:openshift-apiserver]=%q, want %q", snapshot.ReadStatus["pods:openshift-apiserver"], test.wantStatus)
+			}
+			pods := hcpHealthWorkloadByName(t, snapshot, "openshift-apiserver").Pods
+			if len(pods) != 1 {
+				t.Fatalf("expected the one matched pod: %+v", pods)
+			}
+			if pods[0].Ready != test.wantReady || len(pods[0].Conditions) != test.wantPublished {
+				t.Fatalf("unexpected pod projection: %+v", pods[0])
+			}
+		})
 	}
 }
 
@@ -857,6 +1077,29 @@ func TestHCPHealthShrink(t *testing.T) {
 	}
 	if hcpHealthShrink(&snapshot) {
 		t.Fatal("an exhausted snapshot reported a further reduction")
+	}
+}
+
+// TestHCPHealthShrinkKeepsFailureCodes checks that a byte-pressure reduction does not
+// replace a code reporting a worse outcome than a cut list: a read that failed stays
+// read-failed even once the size loop has trimmed what it published.
+func TestHCPHealthShrinkKeepsFailureCodes(t *testing.T) {
+	t.Parallel()
+	snapshot := hcpHealthSnapshot{
+		HostedControlPlane: &hcpHealthResource{Conditions: []healthCondition{{Type: "Degraded"}}},
+		HostedCluster:      &hcpHealthResource{Conditions: []healthCondition{{Type: "Available"}}},
+		ReadStatus:         map[string]string{"hostedControlPlane": "read-failed", "hostedCluster": "complete"},
+	}
+	for range 2 {
+		if !hcpHealthShrink(&snapshot) {
+			t.Fatal("snapshot could not shrink")
+		}
+	}
+	if snapshot.ReadStatus["hostedControlPlane"] != "read-failed" {
+		t.Fatalf("shrink overwrote a read failure: %+v", snapshot.ReadStatus)
+	}
+	if snapshot.ReadStatus["hostedCluster"] != "truncated" {
+		t.Fatalf("shrink did not report a complete read as truncated: %+v", snapshot.ReadStatus)
 	}
 }
 
