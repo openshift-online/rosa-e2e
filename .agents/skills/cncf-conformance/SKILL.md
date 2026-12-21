@@ -16,32 +16,15 @@ the submission is prepared locally and handed to the user, because
 This skill takes an OCP version as input (e.g. `4.22`, `5.0`). If no version is
 provided, ask the user for the OCP version.
 
-**Prerequisites check (fail fast, before step 1).** The procedure needs `gh`
-authenticated, and `gcloud` with an account that can read the
-`test-platform-results` GCS bucket (steps 4–6; anonymous artifact URLs no
-longer work). Check both up front and stop with the message below rather than
-failing mid-procedure after the user has already confirmed inputs — stale
-gcloud tokens are the most common failure, and they only surface on first use:
-
-```bash
-gh auth status >/dev/null 2>&1 || { echo "gh is not authenticated — run: gh auth login"; exit 1; }
-gcloud storage ls "gs://test-platform-results/logs/periodic-ci-openshift-release-main-osd-conformance-aws-k8s-conformance/" >/dev/null \
-  || { echo "gcloud cannot read test-platform-results — run: gcloud auth login"; exit 1; }
-```
-
-A failed check stops the procedure; fixing it (`gh auth login` /
-`gcloud auth login`) and re-running starts from the top — no state is kept
-between attempts. Note the two gcloud failure modes read differently: an auth
-refresh error means the tokens are stale (`gcloud auth login` fixes it); a 403
-with a *working* authenticated account means the account is not on the
-bucket's access list — use an account that is, or obtain access.
-
-**Validate the input before using it anywhere.** The version must match
+**Validate the input before running any other command.** The version must match
 `^[0-9]+\.[0-9]+$` (digits-dot-digit(s), nothing else); stop and re-ask on any
 mismatch — never sanitize or trim the value yourself, and never build a command
 from unvalidated input. From the validated value derive the workflow variables:
-`OCP_VERSION` (the input as given), `K8S_MINOR` (from the step 1 mapping,
-e.g. `1.35`), and later `RUN_ID`, `ARTIFACTS_BASE` and `WORK_DIR`.
+`OCP_VERSION` (the input minor, used for the step 1 mapping), `K8S_MINOR` (from
+the step 1 mapping, e.g. `1.35`), and later `RUN_ID`, `ARTIFACTS_BASE` and
+`WORK_DIR`. The full product version written to PRODUCT.yaml
+(`OCP_FULL_VERSION`, e.g. `4.22.2`) is derived later, from the selected run's
+test results (step 4) — never from the bare input.
 
 **Variables span steps.** Steps 2–8 share those variables. Run the commands in
 one shell session, or record each value (a file under `/tmp` or echoing it in
@@ -49,6 +32,31 @@ the reply) and re-read it before use in a later invocation. Before running any
 command that interpolates a variable, confirm it is set and nonempty — an empty
 `RUN_ID` or `ARTIFACTS_BASE` means stop and re-derive it, never run the command
 with the empty value.
+
+**Prerequisites check (fail fast, before step 1).** With the input validated,
+check authentication up front rather than failing mid-procedure after the user
+has already confirmed inputs — stale gcloud tokens are the most common failure,
+and they only surface on first use:
+
+```bash
+gh auth status --hostname github.com >/dev/null 2>&1 \
+  || { echo "gh (github.com) is not authenticated — run: gh auth login"; exit 1; }
+gcloud auth print-access-token >/dev/null 2>&1 \
+  || { echo "gcloud tokens are stale — run: gcloud auth login"; exit 1; }
+```
+
+`gh auth status --hostname github.com` checks only the account this procedure
+uses, so an expired credential on an unrelated host does not fail the check.
+The pre-check deliberately does **not** probe the `test-platform-results`
+bucket: read access (`storage.objects.get`) does not imply listing permission,
+so a listing probe would wrongly reject an account that can read the
+artifacts. Bucket access is checked by step 4's first artifact fetch — a 403
+*with working auth* there means the account is not on the bucket's access
+list; use an account that is, or obtain access.
+
+A failed check stops the procedure; fixing it (`gh auth login` /
+`gcloud auth login`) and re-running starts from the top — no state is kept
+between attempts.
 
 ## Procedure
 
@@ -120,10 +128,12 @@ stopped serving anonymous requests — it now redirects to a Google sign-in.)
 
 ```bash
 JOB="periodic-ci-openshift-release-main-osd-conformance-aws-k8s-conformance"
-curl -sf "https://prow.ci.openshift.org/job-history/gs/test-platform-results/logs/${JOB}" -o /tmp/job-history.html
-python3 - <<'EOF'
+HISTORY_FILE=$(mktemp)
+curl -sf "https://prow.ci.openshift.org/job-history/gs/test-platform-results/logs/${JOB}" -o "${HISTORY_FILE}" \
+  || { echo "job-history download failed — stop and report"; exit 1; }
+python3 - "${HISTORY_FILE}" <<'EOF'
 import json, re, sys
-html = open("/tmp/job-history.html").read()
+html = open(sys.argv[1]).read()
 m = re.search(r'var allBuilds = (\[.+?\]);', html, re.DOTALL)
 if not m:
     sys.exit("no builds found on the job-history page — stop and report")
@@ -162,20 +172,33 @@ e2e.log cannot be fetched, or whose version differs, is skipped in favor of the
 next successful run. Record the selected run's `RUN_ID` and `ARTIFACTS_BASE`
 for steps 5–8.
 
+**Derive the full OCP product version from the selected run's results** — the
+OCP/cluster version recorded in the run's artifacts or e2e log (e.g. `v4.22.2`),
+not the bare input minor (`4.22`); that full version is what step 7 writes to
+PRODUCT.yaml. Verify the derived version's minor matches the validated input,
+and confirm it with the user. If the full version cannot be extracted from the
+results, ask the user for the exact version — never write the bare minor.
+
 ### 5. Verify all tests passed
 
-Download the selected run's junit_01.xml and validate it by parsing the XML —
-a text grep for `failure>` is not sufficient (it misses self-closing elements,
-`<error>` elements, and reports with no testcases at all):
+Create the unique working directory the rest of the procedure uses, download
+the selected run's junit_01.xml into it, and validate by parsing the XML — a
+text grep for `failure>` is not sufficient (it misses self-closing elements,
+`<error>` elements, and reports with no testcases at all). The download is
+guarded so a failure stops the procedure — a stale file from an earlier run
+must never validate — and this is the same file step 7 copies into the
+submission:
 
 ```bash
-gcloud storage cp "${ARTIFACTS_BASE}/junit_01.xml" /tmp/junit_01.xml
-python3 - <<'EOF'
+WORK_DIR=$(mktemp -d)
+gcloud storage cp "${ARTIFACTS_BASE}/junit_01.xml" "${WORK_DIR}/junit_01.xml" \
+  || { echo "junit_01.xml download failed — stop"; exit 1; }
+python3 - "${WORK_DIR}/junit_01.xml" <<'EOF'
 import sys
 import xml.etree.ElementTree as ET
 
 try:
-    root = ET.parse("/tmp/junit_01.xml").getroot()   # malformed XML raises here
+    root = ET.parse(sys.argv[1]).getroot()   # malformed XML raises here
 except ET.ParseError as e:
     sys.exit(f"malformed junit_01.xml — stop and report: {e}")
 
@@ -183,28 +206,36 @@ cases = list(root.iter("testcase"))
 if not cases:
     sys.exit("no testcases found in junit_01.xml — stop and report")
 
-bad = [c for c in cases
-       if c.find("failure") is not None or c.find("error") is not None]
-print(f"{len(cases)} testcases, {len(bad)} failures/errors")
-sys.exit(1 if bad else 0)
+def outcome(c):
+    if c.find("failure") is not None or c.find("error") is not None:
+        return "bad"
+    if c.find("skipped") is not None or c.get("skipped") in ("true", "1"):
+        return "skipped"
+    return "passed"
+
+bad = [c for c in cases if outcome(c) == "bad"]
+passed = [c for c in cases if outcome(c) == "passed"]
+print(f"{len(cases)} testcases, {len(bad)} failures/errors, {len(passed)} passed")
+sys.exit(1 if (bad or not passed) else 0)
 EOF
 ```
 
-Any parse error, zero testcases, or a nonzero failure/error count means the run
-does not qualify: report the findings to the user, move to the next successful
-run from step 3 (if any remain), or stop. Do NOT proceed with a submission that
-has failing tests. A qualifying conformance run has 300+ testcases — treat a
+Any parse error, zero testcases, a nonzero failure/error count, **or a zero
+passed count** (a report where every testcase is skipped is not a passing
+conformance run) means the run does not qualify: report the findings to the
+user, move to the next successful run from step 3 (if any remain), or stop. Do
+NOT proceed with a submission that has failing tests. Record the passed count —
+step 9 reports it. A qualifying conformance run has 300+ testcases — treat a
 much smaller count as suspicious and report it.
 
 ### 6. Download artifacts
 
-Download both required files to a temporary directory; if either download
-fails, stop before step 7 copies anything:
+Download the e2e.log into the same `${WORK_DIR}` step 5 created (the junit is
+already there, validated); if the download fails, stop before step 7 copies
+anything:
 
 ```bash
-WORK_DIR=$(mktemp -d)
 gcloud storage cp "${ARTIFACTS_BASE}/e2e.log" "${WORK_DIR}/e2e.log" || { echo "e2e.log download failed — stop"; exit 1; }
-gcloud storage cp "${ARTIFACTS_BASE}/junit_01.xml" "${WORK_DIR}/junit_01.xml" || { echo "junit_01.xml download failed — stop"; exit 1; }
 ```
 
 Verify both files are nonempty and look like the expected content (`head -1`
@@ -220,25 +251,31 @@ Ensure there is a local clone of the user's fork ready to work with:
    ```
 
 2. **If not cloned**, fork and clone. Use `gh api user --jq .login` to get the
-   current GitHub username:
+   current GitHub username. Note `gh repo fork` **creates a repository on
+   GitHub** — it is the one step here that is not local-only, so confirm with
+   the user first, and skip it in a dry run by cloning an existing fork:
    ```bash
    GH_USER=$(gh api user --jq .login)
-   gh repo fork cncf/k8s-conformance --clone=false 2>/dev/null
+   gh repo fork cncf/k8s-conformance --clone=false 2>/dev/null   # creates the fork — ask first
    gh repo clone "${GH_USER}/k8s-conformance" /tmp/k8s-conformance
    ```
 
-3. **If already cloned**, sync it with upstream — but only after verifying it is
-   actually a `k8s-conformance` clone with no work to lose. `git reset --hard`
-   discards tracked changes and local commits, so:
+3. **If already cloned**, sync it with upstream — but only after verifying it
+   is actually *the authenticated user's* `k8s-conformance` clone with no work
+   to lose. `git reset --hard` discards tracked changes and local commits, and
+   a clone of someone else's fork would send the hand-off push to the wrong
+   repository, so:
    ```bash
    cd /tmp/k8s-conformance
-   git remote get-url origin            # must reference k8s-conformance
+   GH_USER=$(gh api user --jq .login)
+   git remote get-url origin            # must be ${GH_USER}/k8s-conformance
    git status --porcelain               # must be empty (no uncommitted changes)
    git log origin/master..HEAD --oneline  # must be empty (no local commits)
    ```
-   If the remote does not point at a `k8s-conformance` fork, or either check
-   shows work, do NOT reset. Ask the user: preserve the existing clone under a
-   different path (or let them handle it) and make a fresh clone for this run.
+   If the remote does not point at the authenticated user's `k8s-conformance`
+   fork, or either check shows work, do NOT reset. Ask the user: preserve the
+   existing clone under a different path (or let them handle it) and make a
+   fresh clone for this run.
    Only when all three checks pass:
    ```bash
    git checkout master
@@ -264,27 +301,35 @@ Ensure there is a local clone of the user's fork ready to work with:
 Copy the entire previous version's submission directory as a starting point,
 then update only what changed. This ensures all static files (PRODUCT.yaml,
 README.md) preserve exact formatting, trademarks, and content from the last
-accepted submission.
+accepted submission. **When resuming an existing branch (step 7.4), do not
+blindly overwrite files already prepared on it** — a customized README or an
+already-copied artifact would be lost. Only copy files missing from the target
+directory, and ask the user before replacing any file that already exists:
 
 ```bash
 # Determine the previous K8s minor version from the mapping table in
 # references/version-mapping.md
 PREV_K8S_MINOR="1.34"  # adjust based on current submission
 
-# Copy all files from the previous submission
+# Copy all files from the previous submission (resume: only missing files)
 mkdir -p "v${K8S_MINOR}/openshift-dedicated"
 for FILE in PRODUCT.yaml README.md; do
-  gh api "repos/cncf/k8s-conformance/contents/v${PREV_K8S_MINOR}/openshift-dedicated/${FILE}" --jq '.content' | base64 -d > "v${K8S_MINOR}/openshift-dedicated/${FILE}"
+  if [ -f "v${K8S_MINOR}/openshift-dedicated/${FILE}" ]; then
+    echo "${FILE} already present on this branch — ask before replacing"
+  else
+    gh api "repos/cncf/k8s-conformance/contents/v${PREV_K8S_MINOR}/openshift-dedicated/${FILE}" --jq '.content' | base64 -d > "v${K8S_MINOR}/openshift-dedicated/${FILE}"
+  fi
 done
 ```
 
 #### Update PRODUCT.yaml version
 
-The only change needed in PRODUCT.yaml is the `version` field — update it to
-the OCP version from the test results:
+The only change needed in PRODUCT.yaml is the `version` field — set it to the
+full OCP product version derived from the selected run's results in step 4
+(`OCP_FULL_VERSION`, e.g. `4.22.2`), not the bare input minor:
 
 ```bash
-sed -i "s/^version: .*/version: v${OCP_VERSION}/" "v${K8S_MINOR}/openshift-dedicated/PRODUCT.yaml"
+sed -i "s/^version: .*/version: v${OCP_FULL_VERSION}/" "v${K8S_MINOR}/openshift-dedicated/PRODUCT.yaml"
 ```
 
 Do NOT modify any other fields. The previous submission's PRODUCT.yaml has
@@ -323,8 +368,10 @@ present the results to the user. If any check fails, stop and report the issue
    ```bash
    tail -10 "v${K8S_MINOR}/openshift-dedicated/e2e.log"
    ```
-   Confirm the summary line shows `0 Failed`. For example:
-   `SUCCESS! -- 441 Passed | 0 Failed | 0 Pending | 6914 Skipped`
+   Confirm the summary line shows `0 Failed` **and a nonzero `Passed` count**
+   (a run that passed nothing is not a valid conformance result). For example:
+   `SUCCESS! -- 441 Passed | 0 Failed | 0 Pending | 6914 Skipped`. The Passed
+   figure should match the JUnit passed count from step 5.
 
 3. **Verify junit_01.xml references the submitted K8s version:**
    ```bash
@@ -344,9 +391,10 @@ user does these steps manually.
 
 After verification passes, report to the user:
 - The K8s version submitted
-- The OCP version from the test results
+- The OCP version from the test results (`OCP_FULL_VERSION`)
 - The Prow job run ID used
-- Number of tests that passed
+- Number of tests that passed — the JUnit passed count from step 5, cross-checked
+  against the e2e.log `Passed` figure
 - The local path to the prepared submission directory
   (`/tmp/k8s-conformance/v${K8S_MINOR}/openshift-dedicated/`)
 - The branch name (`osd-v${K8S_MINOR}`)
@@ -396,7 +444,13 @@ workspace bundle extracts regular files only.
    - **Steps 7–9 dry prep**: prepare a submission for an already-submitted
      version on a throwaway branch name (e.g. `osd-v1.35-dryrun`), verify
      step 8's checks, and confirm step 9 only *reports* — never commits,
-     pushes, or opens a PR.
+     pushes, or opens a PR. Reaching steps 7–9 for an already-submitted
+     version requires **deliberately continuing past step 2's stop** — an
+     explicit operator decision for testing only, on a throwaway branch that
+     is never pushed; the step-2 gate itself stays untouched for real runs.
+     A dry run uses an existing fork (skip `gh repo fork`, which creates a
+     repository on GitHub) and, with no bucket access, can take the
+     verification inputs from the accepted submission's public artifacts.
    - **Offline verification check (no GCS access needed)**: accepted
      submissions' `e2e.log` and `junit_01.xml` are public in
      `cncf/k8s-conformance` (e.g. `v1.36/openshift-dedicated`) and exercise
