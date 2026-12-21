@@ -16,6 +16,11 @@ the submission is prepared locally and handed to the user, because
 This skill takes an OCP version as input (e.g. `4.22`, `5.0`). If no version is
 provided, ask the user for the OCP version.
 
+**Prerequisites** (do not verify these up front; they surface as step failures
+with a clear message if missing): `gh` CLI authenticated, and `gcloud` CLI with
+an account that can read the `test-platform-results` GCS bucket (steps 4–6;
+anonymous artifact URLs no longer work).
+
 **Validate the input before using it anywhere.** The version must match
 `^[0-9]+\.[0-9]+$` (digits-dot-digit(s), nothing else); stop and re-ask on any
 mismatch — never sanitize or trim the value yourself, and never build a command
@@ -93,23 +98,30 @@ The periodic job is:
 `periodic-ci-openshift-release-main-osd-conformance-aws-k8s-conformance`
 (also listed in [references/version-mapping.md](references/version-mapping.md)).
 
-List recent job runs from the GCS bucket to find the latest successful run:
+List the job's recent completed builds from the Prow deck's job-history page.
+This endpoint needs no GCS credentials and embeds each build's result, so no
+per-run status fetch is needed. (The gcsweb directory listing it replaces
+stopped serving anonymous requests — it now redirects to a Google sign-in.)
 
 ```bash
-# List recent job run IDs (directories are named by Prow job run ID)
-curl -s 'https://gcsweb-ci.apps.ci.l2s4.p1.openshiftapps.com/gcs/test-platform-results/logs/periodic-ci-openshift-release-main-osd-conformance-aws-k8s-conformance/' | grep -oP '\d{19}' | sort -rn | head -10
+JOB="periodic-ci-openshift-release-main-osd-conformance-aws-k8s-conformance"
+curl -sf "https://prow.ci.openshift.org/job-history/gs/test-platform-results/logs/${JOB}" -o /tmp/job-history.html
+python3 - <<'EOF'
+import json, re, sys
+html = open("/tmp/job-history.html").read()
+m = re.search(r'var allBuilds = (\[.+?\]);', html, re.DOTALL)
+if not m:
+    sys.exit("no builds found on the job-history page — stop and report")
+for b in json.loads(m.group(1)):
+    if b.get("Result") and b["Result"] != "PENDING":
+        print(b["ID"], b["Result"], b.get("Started", ""))
+EOF
 ```
 
-For each run ID (starting from the most recent), check if it succeeded:
-
-```bash
-curl -sf "https://gcsweb-ci.apps.ci.l2s4.p1.openshiftapps.com/gcs/test-platform-results/logs/periodic-ci-openshift-release-main-osd-conformance-aws-k8s-conformance/${RUN_ID}/finished.json" | jq -r '.result'
-```
-
-Collect the successful run IDs, newest first. Do not pick a single run yet — the
-newest successful run may have been produced against a *newer* Kubernetes minor
-than the version being submitted (the periodic job tracks the latest release),
-so step 4's version check decides which successful run to use.
+Collect the successful (`SUCCESS`) run IDs, newest first. Do not pick a single
+run yet — the newest successful run may have been produced against a *newer*
+Kubernetes minor than the version being submitted (the periodic job tracks the
+latest release), so step 4's version check decides which successful run to use.
 
 ### 4. Verify the version matches
 
@@ -118,13 +130,15 @@ the first run whose e2e.log matches the requested K8s minor** — do not stop at
 the first mismatch if an older listed run may match. Only when no listed
 successful run matches, stop and report that to the user.
 
-For each candidate run:
+For each candidate run — the `test-platform-results` artifacts are no longer
+readable anonymously (the public gcsweb/https endpoints redirect to a Google
+sign-in or 404), so fetch them with an authenticated `gcloud storage` account:
 
 ```bash
-ARTIFACTS_BASE="https://gcsweb-ci.apps.ci.l2s4.p1.openshiftapps.com/gcs/test-platform-results/logs/periodic-ci-openshift-release-main-osd-conformance-aws-k8s-conformance/${RUN_ID}/artifacts/aws-k8s-conformance/openshift-k8s-conformance/artifacts"
+ARTIFACTS_BASE="gs://test-platform-results/logs/periodic-ci-openshift-release-main-osd-conformance-aws-k8s-conformance/${RUN_ID}/artifacts/aws-k8s-conformance/openshift-k8s-conformance/artifacts"
 
-# Download e2e.log and check the K8s version in it
-curl -sfL "${ARTIFACTS_BASE}/e2e.log" | head -50
+# Check the K8s version in the e2e log
+gcloud storage cat "${ARTIFACTS_BASE}/e2e.log" | head -50
 ```
 
 Look for version strings in the e2e.log (e.g., `v1.35.0`). The minor version
@@ -140,7 +154,7 @@ a text grep for `failure>` is not sufficient (it misses self-closing elements,
 `<error>` elements, and reports with no testcases at all):
 
 ```bash
-curl -sfL "${ARTIFACTS_BASE}/junit_01.xml" -o /tmp/junit_01.xml
+gcloud storage cp "${ARTIFACTS_BASE}/junit_01.xml" /tmp/junit_01.xml
 python3 - <<'EOF'
 import sys
 import xml.etree.ElementTree as ET
@@ -169,18 +183,17 @@ much smaller count as suspicious and report it.
 
 ### 6. Download artifacts
 
-Download both required files to a temporary directory. Use `curl --fail` so an
-HTTP error (e.g. a 404 page saved as a nonempty file) fails the download
-outright; if either download fails, stop before step 7 copies anything:
+Download both required files to a temporary directory; if either download
+fails, stop before step 7 copies anything:
 
 ```bash
 WORK_DIR=$(mktemp -d)
-curl -sfL "${ARTIFACTS_BASE}/e2e.log" -o "${WORK_DIR}/e2e.log" || { echo "e2e.log download failed — stop"; exit 1; }
-curl -sfL "${ARTIFACTS_BASE}/junit_01.xml" -o "${WORK_DIR}/junit_01.xml" || { echo "junit_01.xml download failed — stop"; exit 1; }
+gcloud storage cp "${ARTIFACTS_BASE}/e2e.log" "${WORK_DIR}/e2e.log" || { echo "e2e.log download failed — stop"; exit 1; }
+gcloud storage cp "${ARTIFACTS_BASE}/junit_01.xml" "${WORK_DIR}/junit_01.xml" || { echo "junit_01.xml download failed — stop"; exit 1; }
 ```
 
-Verify both files are nonempty and are not HTML error pages (`head -1` on each
-should show log/XML content).
+Verify both files are nonempty and look like the expected content (`head -1`
+on each should show log/XML content, not an error page).
 
 ### 7. Prepare the submission
 
@@ -346,19 +359,35 @@ from). For a local Claude Code walkthrough, create an **uncommitted** symlink
 that symlink: Chai's clone reads refuse symlinked skill directories, and the
 workspace bundle extracts regular files only.
 
-1. **Advisory dry run** (the primary local check): every step up to and
-   including step 8 is read-only against live Prow/GCS data (steps 7–8 write
-   only to a temp directory and `/tmp/k8s-conformance`), and step 9 stops
-   before any commit, push or PR. Running the skill locally against today's
-   real job data — including stopping at step 2 when the submission already
-   exists — is the accurate local signal. Nothing is pushed anywhere; the
-   external-repo submission is always handed to the user.
-2. **Version-mapping maintenance**: the OCP→K8s mapping and the periodic job
+1. **The skill can never submit by accident.** Steps 1–6 only read (job
+   history, artifact checks), steps 7–8 write only to a temp directory and the
+   local clone under `/tmp/k8s-conformance`, and step 9 always stops before
+   commit, push or PR. A full local run against today's real data is therefore
+   a safe end-to-end test — the external-repo submission is always handed to
+   the user.
+2. **Test matrix without submitting** (each path is safe to run any time):
+   - **Input validation**: invoke with a malformed version (e.g. `4.22; rm
+     -rf /`) and confirm it is rejected before any command runs.
+   - **Step 2 stop-gate**: invoke for an already-submitted version (e.g.
+     `4.22` → v1.35, `5.0` → v1.36) and confirm the run stops at "submission
+     exists". Invoke for a not-yet-submitted version to exercise the
+     confirmed-absent branch, and with a revoked/invalid `gh` token to
+     exercise the API-error branch.
+   - **Steps 3–6 read-only sweep**: for any version, the run lists the
+     periodic job's builds via the Prow job-history page (no credentials) and
+     — with `gcloud` authenticated — checks artifact versions and JUnit
+     results. An already-submitted version's runs work just as well here; the
+     natural stop is "no listed successful run matches" or step 2.
+   - **Steps 7–9 dry prep**: prepare a submission for an already-submitted
+     version on a throwaway branch name (e.g. `osd-v1.35-dryrun`), verify
+     step 8's checks, and confirm step 9 only *reports* — never commits,
+     pushes, or opens a PR.
+3. **Version-mapping maintenance**: the OCP→K8s mapping and the periodic job
    name are maintained in
    [references/version-mapping.md](references/version-mapping.md). When a new
    OCP version ships, add its row there (one-file update) — the e2e.log check
    in step 4 remains the authoritative verification either way.
-3. **Discoverability check**: after creating the symlink, start a session in
+4. **Discoverability check**: after creating the symlink, start a session in
    this repo and confirm the `cncf-conformance` skill is discovered and the
    OCP-version input is parsed from the request.
 

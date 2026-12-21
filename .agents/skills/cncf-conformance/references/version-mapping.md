@@ -32,8 +32,14 @@ held for the new release; the table is what the skill trusts.
 ## Periodic job
 
 - `periodic-ci-openshift-release-main-osd-conformance-aws-k8s-conformance`
-- GCS logs: `https://gcsweb-ci.apps.ci.l2s4.p1.openshiftapps.com/gcs/test-platform-results/logs/<job>/`
-- Artifacts path within a run: `artifacts/aws-k8s-conformance/openshift-k8s-conformance/artifacts`
+- Run history (no credentials needed):
+  `https://prow.ci.openshift.org/job-history/gs/test-platform-results/logs/<job>/`
+  — the page embeds `var allBuilds = [{ID, Result, Started, ...}];` per build.
+- Artifacts (authenticated `gcloud storage`, an account with read access to
+  `test-platform-results`):
+  `gs://test-platform-results/logs/<job>/<run-id>/artifacts/aws-k8s-conformance/openshift-k8s-conformance/artifacts`
+- The public gcsweb/https artifact URLs stopped serving anonymous requests
+  (redirect to a Google sign-in or 404); do not fall back to them.
 
 If the job is ever renamed or moved, update SKILL.md steps 3–6 together with
-this file — the job name appears in the curl URLs there.
+this file — the job name appears in the URLs there.
