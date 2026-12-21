@@ -16,10 +16,22 @@ the submission is prepared locally and handed to the user, because
 This skill takes an OCP version as input (e.g. `4.22`, `5.0`). If no version is
 provided, ask the user for the OCP version.
 
-**Prerequisites** (do not verify these up front; they surface as step failures
-with a clear message if missing): `gh` CLI authenticated, and `gcloud` CLI with
-an account that can read the `test-platform-results` GCS bucket (steps 4–6;
-anonymous artifact URLs no longer work).
+**Prerequisites check (fail fast, before step 1).** The procedure needs `gh`
+authenticated, and `gcloud` with an account that can read the
+`test-platform-results` GCS bucket (steps 4–6; anonymous artifact URLs no
+longer work). Check both up front and stop with the message below rather than
+failing mid-procedure after the user has already confirmed inputs — stale
+gcloud tokens are the most common failure, and they only surface on first use:
+
+```bash
+gh auth status >/dev/null 2>&1 || { echo "gh is not authenticated — run: gh auth login"; exit 1; }
+gcloud storage ls "gs://test-platform-results/logs/periodic-ci-openshift-release-main-osd-conformance-aws-k8s-conformance/" >/dev/null \
+  || { echo "gcloud cannot read test-platform-results — run: gcloud auth login"; exit 1; }
+```
+
+A failed check stops the procedure; fixing it (`gh auth login` /
+`gcloud auth login`) and re-running starts from the top — no state is kept
+between attempts.
 
 **Validate the input before using it anywhere.** The version must match
 `^[0-9]+\.[0-9]+$` (digits-dot-digit(s), nothing else); stop and re-ask on any
