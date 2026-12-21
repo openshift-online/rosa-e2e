@@ -61,12 +61,13 @@ any other non-terminal state) is excluded entirely as not completed.
 
 In-conversation, ingest from the script's result only the per-job aggregates
 the steps need — window pass/fail counts, completeness flags,
-`consecutive_failures`, `streak_start`, `last_failure`, `latest_build` — and
-join them to the registry by `prow_job`. `latest_build` is the newest
-completed build with its ID, result, start timestamp and Prow URL, whatever
-the result (it is the only field that identifies the latest build when it
-*passed* — `last_failure` cannot); the ci-triage skill's status reporting
-consumes it. The `failed_runs_current` records stay in the output
+`consecutive_failures`, `streak_start`, `last_failure` — and join them to the
+registry by `prow_job`. The output also carries `latest_build` (the newest
+completed build: ID, result, timestamp, Prow URL, whatever the result); **no
+health-report step consumes it** — it exists for the ci-triage skill's status
+reporting, which needs the latest build even when it passed (`last_failure`
+cannot) — so ignore it in this run. The `failed_runs_current` records stay in
+the output
 file on the workspace for the phase-breakdown goal (which reads it there); a
 large failure population must not be pulled into the report conversation. If
 the script itself fails or returns no result for a job, that job is a fetch
