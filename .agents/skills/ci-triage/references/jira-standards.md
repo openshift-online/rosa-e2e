@@ -6,11 +6,10 @@ priorities) are identical regardless of the project.
 
 | Setting | Value |
 |---------|-------|
-| Project | `SREP` |
+| Project | `ROSAENG` |
 | Target epic | `ROSAENG-391` ([P1] ROSA CI: E2E Suite Reliability and Component Readiness) |
-| Label | `team-srep-domain-cicd` |
 | Security level | Red Hat Employee (`10034`) |
-| Team field | `customfield_10001`: `ec74d716-af36-4b3c-950f-f79213d08f71-3174` (SREP Managed Platform) |
+| Team field | `customfield_10001`: `97412673-7d28-430b-bdee-ce3d1eb702b2` ([ROSA] Release Assurance — the team carried by the ROSAENG CI cards and by `configs/generated/ci-status-jobs.yaml`) |
 | Watch label | `rosa-ci-triage-ready` (marks issues implementation-ready for the poll loop) |
 
 If the epic or team assignment changes, update this file - the agents read
