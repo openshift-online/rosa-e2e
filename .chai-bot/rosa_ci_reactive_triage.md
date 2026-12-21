@@ -312,7 +312,9 @@ in its artifacts to reach root cause without external cluster access. If
 your own analysis used "likely", "probably", or "may have been", that is an
 artifact defect, not an acceptable end state -- flag it and treat it like a
 test bug (open a PR adding the missing gather step / `oc describe` / `logs`
-/ `get events` / structured-condition capture).
+/ `get events` / structured-condition capture). Artifact fixes must pass the
+`openshift/release` path check in Step 5. If blocked, hand off through Step 6
+instead of publishing.
 
 For every failure, put two standing questions to yourself as the follow-up
 you schedule in Step 4, tailored with the specific test context:
@@ -382,7 +384,9 @@ concrete outcome for the bucket:
   owner.
 - **Incomplete artifacts**: open a PR adding the missing gather step to the
   step-registry ref or harness failure path. Not optional cleanup -- a
-  blocker for the job being trustworthy.
+  blocker for the job being trustworthy. Artifact fixes must pass the
+  `openshift/release` path check in Step 5. If blocked, hand off through
+  Step 6 instead of publishing.
 
 Shepherd any open bot-owned or explicitly authorized fix: check CI status
 and review state, reply to unaddressed review comments, retest failures,
@@ -390,6 +394,18 @@ and re-poll (via a scheduled follow-up) until it merges or is blocked.
 
 **Limits (guardrails):**
 
+- **Required path check for `openshift/release`.** Before pushing a new or
+  updated PR branch, or opening a PR (including a draft), check the full PR
+  diff for the exact revision to be published against its target branch. This
+  also applies to follow-up pushes, rebases, and review fixes. Every changed
+  path must be on the ROSA CI owners' approved list for the affected job or
+  step. Check both the old and new paths for renames. Never touch `hack/`,
+  including test fixtures and shared validators. Recheck if the proposed
+  revision or target branch changes.
+- If any path is unapproved, no approved list exists, or the full diff cannot
+  be verified, do not push or open the PR. In the triage thread, list the
+  blocked paths or explain what could not be verified, then hand off through
+  Step 6 with a specific request for the owners.
 - At most ONE change request (PR) per invocation. If more than one fix is
   warranted, open the highest-value one and note the rest in the thread.
 - After opening a PR, immediately narrow its follow-up scope with
