@@ -31,7 +31,10 @@ gcloud storage ls "gs://test-platform-results/logs/periodic-ci-openshift-release
 
 A failed check stops the procedure; fixing it (`gh auth login` /
 `gcloud auth login`) and re-running starts from the top — no state is kept
-between attempts.
+between attempts. Note the two gcloud failure modes read differently: an auth
+refresh error means the tokens are stale (`gcloud auth login` fixes it); a 403
+with a *working* authenticated account means the account is not on the
+bucket's access list — use an account that is, or obtain access.
 
 **Validate the input before using it anywhere.** The version must match
 `^[0-9]+\.[0-9]+$` (digits-dot-digit(s), nothing else); stop and re-ask on any
@@ -394,6 +397,13 @@ workspace bundle extracts regular files only.
      version on a throwaway branch name (e.g. `osd-v1.35-dryrun`), verify
      step 8's checks, and confirm step 9 only *reports* — never commits,
      pushes, or opens a PR.
+   - **Offline verification check (no GCS access needed)**: accepted
+     submissions' `e2e.log` and `junit_01.xml` are public in
+     `cncf/k8s-conformance` (e.g. `v1.36/openshift-dedicated`) and exercise
+     the step-5 JUnit validator and the step-8 checks with real conformance
+     artifacts. The submitted e2e.log is the *filtered* conformance log —
+     expect its `SUCCESS! -- {N} Passed | 0 Failed ...` summary line, and the
+     K8s version references in the junit (e.g. `[KubeletMinVersion:1.36]`).
 3. **Version-mapping maintenance**: the OCP→K8s mapping and the periodic job
    name are maintained in
    [references/version-mapping.md](references/version-mapping.md). When a new
