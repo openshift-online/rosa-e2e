@@ -32,6 +32,17 @@ import (
 // the point of the file: without them a failed assertion cannot be correlated with a server-side
 // record. Everything that does not match is replaced by a constant.
 //
+// The two identifiers are not backed equally. The published clusters_mgmt v1 OpenAPI document
+// defines the error schema as kind, id, href, code, reason and details: "code" is specified there
+// and "operation_id" does not appear in it at all. The SDK describes operation_id only as the
+// value of a function the serving deployment configures, typically copied from an X-Operation-ID
+// request header, so what a conforming value carries is deployment-defined rather than specified.
+// A caller that may publish only fields backed by the API's own contract should therefore call
+// DescribeOCMResponseCodeOnly instead of relying on the shape allowlist below. The shared parser
+// still extracts the operation identifier, but that formatter discards it and has no field for it,
+// so no allowlist decides whether it is published. DescribeOCMResponse remains for callers that
+// want the correlation handle.
+//
 // The SDK offers no other machine identifier for a generic response. There is no typed accessor
 // for a correlation header, so when a response carries no parseable OCM error document the
 // diagnostic is limited to the endpoint and the status.
@@ -88,6 +99,9 @@ const (
 // as an assertion failure annotation. endpoint is the static request path, status is
 // sdk.Response.Status(), and body is sdk.Response.Bytes(), which may be nil. Every field is passed
 // through its allowlist, so anything absent or rejected renders as diagnosticUnavailable.
+//
+// This includes the operation ID, whose content the API contract does not specify; see the file
+// comment and DescribeOCMResponseCodeOnly for the variant that omits it.
 func DescribeOCMResponse(endpoint string, status int, body []byte) string {
 	code, operationID := ocmErrorIdentifiers(body)
 	return fmt.Sprintf(
@@ -96,6 +110,29 @@ func DescribeOCMResponse(endpoint string, status int, body []byte) string {
 		safeHTTPStatusText(status),
 		orUnavailable(safeOCMErrorCode(code)),
 		orUnavailable(safeOCMOperationID(operationID)),
+	)
+}
+
+// DescribeOCMResponseCodeOnly renders the same description as DescribeOCMResponse with the operation
+// identifier left out entirely, for callers that may only publish fields backed by the API's own
+// contract.
+//
+// The published clusters_mgmt v1 OpenAPI document defines the error schema as kind, id, href, code,
+// reason and details: "code" is specified there ("composed of the unique identifier of the API and
+// the numeric identifier of the error", e.g. CLUSTERS-MGMT-93), and "operation_id" does not appear
+// at all. The SDK describes it only as the value of a function the serving deployment configures,
+// typically copied from an X-Operation-ID request header, so its content is deployment-defined
+// rather than specified. ocmErrorIdentifiers, shared with DescribeOCMResponse, still parses the
+// value out of the body; this function discards it and has no field for it in its format string.
+// So nothing has to be filtered out of a rendered string afterwards, and no shape allowlist stands
+// between a deployment-defined value and the output.
+func DescribeOCMResponseCodeOnly(endpoint string, status int, body []byte) string {
+	code, _ := ocmErrorIdentifiers(body)
+	return fmt.Sprintf(
+		"unexpected OCM API response: endpoint=%s status=%s code=%s",
+		orUnavailable(safeEndpoint(endpoint)),
+		safeHTTPStatusText(status),
+		orUnavailable(safeOCMErrorCode(code)),
 	)
 }
 
