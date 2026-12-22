@@ -334,6 +334,16 @@ def collect_job(job: str, source: PageSource, now: dt.datetime,
             }
             break
 
+    # Latest completed build (newest terminal build), whatever its result —
+    # consumers that report "latest result" need it even when it passed.
+    latest_build = None
+    if terminal:
+        b = terminal[0]
+        latest_build = {
+            "id": b["id"], "state": b["state"],
+            "started": iso_z(b["started"]), "url": b["url"],
+        }
+
     failed_runs_current = [
         {"id": b["id"], "state": b["state"],
          "started": iso_z(b["started"]),
@@ -348,6 +358,7 @@ def collect_job(job: str, source: PageSource, now: dt.datetime,
         "consecutive_failures": consecutive,
         "streak_start": streak_start,
         "last_failure": last_failure,
+        "latest_build": latest_build,
         "failed_runs_current": failed_runs_current,
         "error": None,
         # Diagnostics (not part of the report contract; safe to ignore).
@@ -418,7 +429,8 @@ def main(argv=None) -> int:
                     "previous": {"pass": 0, "fail": 0, "other_terminal": 0,
                                  "complete": True},
                     "consecutive_failures": 0, "streak_start": None,
-                    "last_failure": None, "failed_runs_current": [],
+                    "last_failure": None, "latest_build": None,
+                    "failed_runs_current": [],
                     "error": None, "never_ran": True,
                 }
             else:
@@ -426,7 +438,8 @@ def main(argv=None) -> int:
                 results[job] = {
                     "current": None, "previous": None,
                     "consecutive_failures": 0, "streak_start": None,
-                    "last_failure": None, "failed_runs_current": [],
+                    "last_failure": None, "latest_build": None,
+                    "failed_runs_current": [],
                     "error": f"fetch_error: {exc}",
                 }
         if i % 25 == 0 or i == len(selected):

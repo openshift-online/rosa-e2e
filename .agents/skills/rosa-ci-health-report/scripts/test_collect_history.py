@@ -138,6 +138,29 @@ class CollectJobTests(unittest.TestCase):
         self.assertTrue(out["previous"]["complete"])
         self.assertEqual(len(out["failed_runs_current"]), 4)
         self.assertEqual(out["last_failure"]["id"], "0")
+        # latest_build is the newest terminal build, whatever its result —
+        # here a FAILURE (id 0, the newest of the fixture).
+        self.assertEqual(out["latest_build"]["id"], "0")
+        self.assertEqual(out["latest_build"]["state"], "FAILURE")
+
+    def test_latest_build_is_newest_even_when_passing(self):
+        # Newest build passed: latest_build still reports it (id + result +
+        # Prow URL), which "latest result" reporting needs and the
+        # last_failure field cannot provide.
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            days = [day(i) for i in range(1, 10)]
+            results = ["SUCCESS", "FAILURE", "FAILURE", "SUCCESS",
+                       "SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"]
+            builds = [build(str(i), d, res)
+                      for i, (d, res) in enumerate(zip(days, results))]
+            write_fixture(tmp, "job", builds)
+            out = self.collect("job", tmp)
+        self.assertEqual(out["latest_build"]["id"], "0")
+        self.assertEqual(out["latest_build"]["state"], "SUCCESS")
+        self.assertIn("/logs/job/0", out["latest_build"]["url"])
+        self.assertEqual(out["consecutive_failures"], 0)
+        self.assertEqual(out["last_failure"]["id"], "1")
 
     def test_all_fail_not_exhausted_gets_before_qualifier(self):
         with tempfile.TemporaryDirectory() as d:
