@@ -82,11 +82,13 @@ PRIVATE_DEFAULT_INGRESS="${PRIVATE_DEFAULT_INGRESS:-false}"
 ENABLE_PROXY="${ENABLE_PROXY:-false}"
 
 # AWS payer/billing account per OCM environment
-# integration/staging: 277304166082 (osd-staging-1) or 811685182089 (osd-staging-2)
+# staging: 906876220742 (the CI AWS account, marketplace-subscribed Dec 2026;
+#           the previous 811685182089 osd-staging-2 payer lost its marketplace
+#           linkage around Dec 19-21 and can no longer be used)
 # production: 922711891673 (rhcontrol)
 case "${OCM_ENV}" in
   production|prod) BILLING_ACCOUNT="${BILLING_ACCOUNT:-922711891673}" ;;
-  *)               BILLING_ACCOUNT="${BILLING_ACCOUNT:-811685182089}" ;;
+  *)               BILLING_ACCOUNT="${BILLING_ACCOUNT:-906876220742}" ;;
 esac
 
 echo "=== ROSA E2E Cluster Provisioning ==="
