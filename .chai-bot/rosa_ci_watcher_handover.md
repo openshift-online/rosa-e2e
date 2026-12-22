@@ -150,7 +150,7 @@ Post one Slack message to the `#wg-rosa-cicd` channel. Use Slack `mrkdwn` format
 - <https://rosa-eng-dashboard.apps.engineering.openshift.org/executive#ci-health|CI Health dashboard> -- check triage states for in-progress items from last week
 - <https://redhat-internal.slack.com/archives/C0AT31ERJLS|#rosa-prow-info> -- weekend/overnight failure notifications
 - <https://redhat.atlassian.net/issues?filter=116619|Active CI investigations> -- open ROSA CI issues
-- Run `/ci-triage` in Claude Code to get current status (the skill ships from <https://github.com/openshift-online/rosa-e2e|rosa-e2e> itself: run it from a rosa-e2e checkout with the `.claude/skills` symlink set up — no plugin install needed)
+- Run `/ci-triage` in Claude Code to get current status (the skill ships from <https://github.com/openshift-online/rosa-e2e|rosa-e2e> itself — one-time setup in <https://github.com/openshift-online/rosa-e2e/blob/main/docs/ci-watcher/README.md#getting-started|the CI watcher README>, no plugin install needed)
 
 *Role reminders:*
 :white_check_mark: Every failure thread in <https://redhat-internal.slack.com/archives/C0AT31ERJLS|#rosa-prow-info> must be run to resolution (root cause identified, fix merged or skip-listed, thread updated)
