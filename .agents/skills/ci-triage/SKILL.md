@@ -110,10 +110,12 @@ When the operator starts CI triage:
    `references/agents/*.md` file - read it and include it in the spawn prompt.
 3. Register a **backup wake-up for each self-looping agent**, so a dropped
    agent cannot silently stop monitoring: for the log-analyzer every 15
-   minutes ("check with the team lead for new failures to investigate"), and
-   for the status-checker every 15 minutes ("if your last sweep completed
-   more than 15 minutes ago, run a sweep now") - the checker's own loop is
-   the primary driver; the wake-up only catches a loop that died.
+   minutes ("check with the team lead for new failures to investigate"), for
+   the status-checker every 15 minutes ("if your last sweep completed
+   more than 15 minutes ago, run a sweep now"), and for the jira-implementer
+   every 15 minutes ("if your last poll cycle completed more than 15 minutes
+   ago, run a poll cycle now") - each agent's own loop is the primary driver;
+   the wake-up only catches a loop that died.
 4. Do an initial sweep and present the baseline to the operator.
 
 **Agent stability rules** (agents crash when overloaded - these are

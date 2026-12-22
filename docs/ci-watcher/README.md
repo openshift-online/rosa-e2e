@@ -6,7 +6,7 @@ The CI Watcher is a weekly rotating role where one person monitors ROSA CI job h
 
 1. Join Slack: [#wg-rosa-cicd](https://redhat-internal.slack.com/archives/C0ADGRNAT8U), [#rosa-prow-info](https://redhat-internal.slack.com/archives/C0AT31ERJLS), and [#wg-rosa-ocp-release](https://redhat-internal.slack.com/archives/C07QEA1PDFX)
 2. Verify `@rosa-ci-watcher` includes you among the current three ICs during your week (check the schedule in `data/teams/sd-sre/schedules/rosa-ci-watcher.yml` in app-interface)
-3. Set up the `/ci-triage` skill — it ships from this repo at `.agents/skills/ci-triage/`; from a rosa-e2e checkout, link the skill tree into Claude Code (`mkdir -p .claude && ln -sfn ../.agents/skills .claude/skills`, uncommitted) and see the skill's "Local run and test" section
+3. Set up the `/ci-triage` skill — it ships from this repo at `.agents/skills/ci-triage/`; from a rosa-e2e checkout, follow the guarded link setup in the skill's ["Local run and test"](https://github.com/openshift-online/rosa-e2e/blob/main/.agents/skills/ci-triage/SKILL.md#local-run-and-test) section (Claude Code does not discover `.agents/skills/` on its own, and the guard avoids clobbering an existing `.claude/skills` directory)
 4. Check the [CI Health dashboard](https://rosa-eng-dashboard.apps.engineering.openshift.org/executive#ci-health) triage states for any in-progress investigations from the previous watcher
 
 ## Key Tools

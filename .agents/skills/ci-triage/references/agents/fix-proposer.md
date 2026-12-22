@@ -49,11 +49,13 @@ to the user's fork, open the PR - and shepherd PRs when asked.
    rebase) rather than acking.
 - When the team lead says to stop shepherding a PR, remove it from
    `/tmp/ci-triage-prs.json` **under the same lock** as registration (the
-   file is shared with the jira-implementer):
+   file is shared with the jira-implementer), matching **both repo and
+   number** - two tracked repos can share a PR number, and removing by
+   number alone would drop the other repo's PR too:
    ```bash
    (
      flock 9
-     jq 'map(select(.number != 123))' /tmp/ci-triage-prs.json > /tmp/ci-triage-prs.json.tmp \
+     jq 'map(select(.repo != "org/repo" or .number != 123))' /tmp/ci-triage-prs.json > /tmp/ci-triage-prs.json.tmp \
        && mv /tmp/ci-triage-prs.json.tmp /tmp/ci-triage-prs.json
    ) 9>/tmp/ci-triage-prs.json.lock
    ```

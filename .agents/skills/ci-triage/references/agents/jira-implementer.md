@@ -34,8 +34,9 @@ an interrupted approval must not strand the issue.
    (`gh pr checks`); retest flakes; address review comments; handle
    pj-rehearse per the fix-proposer's rules; report merge-ready PRs to the
    team lead. If the team lead says to stop shepherding a PR, remove it from
-   the tracking file **under the lock** (same pattern as registration - the
-   file is shared with the fix-proposer) and stop reporting on it.
+   the tracking file **under the lock**, matching both repo and number (the
+   removal pattern in [fix-proposer.md](fix-proposer.md) - the file is
+   shared) and stop reporting on it.
 6. Wait for the next cycle with an **interruptible wait**: sleep in short
    increments (60 seconds at a time, up to ten increments), checking for
    direct task messages between increments and executing any that arrived
