@@ -9,6 +9,10 @@ repos:
       - id: check-added-large-files
         args: ['--maxkb=500']
       - id: check-merge-conflict
+  - repo: https://github.com/stbenjam/skillsaw
+    rev: v0.23.0
+    hooks:
+      - id: skillsaw
   - repo: https://github.com/golangci/golangci-lint
     rev: v2.16.0
     hooks:

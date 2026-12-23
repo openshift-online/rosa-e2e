@@ -1,6 +1,6 @@
 ---
 name: rosa-ci-health-report
-description: Produce the ROSA CI daily health report from the job registry and Prow build history. Runs as a scheduled task: registry reconciliation, per-category pass rates and trends, threaded failure analysis, YAML handoff artifact, and one bounded remediation PR.
+description: "Produce the ROSA CI daily health report from the job registry and Prow build history. Runs as a scheduled task: registry reconciliation, per-category pass rates and trends, threaded failure analysis, YAML handoff artifact, and one bounded remediation PR. Use when running the scheduled ROSA CI daily health report."
 ---
 
 # ROSA CI daily health report
@@ -129,7 +129,9 @@ that symlink: Chai's clone reads refuse symlinked skill directories, and the
 workspace bundle extracts regular files only.
 
 1. **Unit tests** (no network):
-   `python3 -m unittest discover -s .agents/skills/rosa-ci-health-report/scripts -p 'test_*.py'`.
+   `python3 -m unittest discover -s .agents/skills/rosa-ci-health-report/scripts -p 'test_*.py'`
+   (or `make skill-test` from the repo root, which also runs every other
+   skill's suite — the same command CI runs).
    Covers the Prow page parser, window bucketing and completeness,
    `consecutive_failures`, the streak-start `before` qualifier, pagination
    exhaustion vs page-cap, fetch-error markers, and registry parsing
