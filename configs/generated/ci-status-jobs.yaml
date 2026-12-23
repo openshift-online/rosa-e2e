@@ -144,6 +144,24 @@ categories:
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-proxy
       - name: HCP PrivateLink
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-privatelink
+  - id: rosa-fvt-e2e
+    name: ROSA FVT E2E
+    scope: platform
+    prow_filter: https://prow.ci.openshift.org/?repo=openshift-online%2Frosa-e2e&type=periodic&job=*rosa-e2e-main-periodics-weekly-*-staging-fvt-*
+    gating: false
+    team:
+      id: 97412673-7d28-430b-bdee-ce3d1eb702b2
+      name: '[ROSA] Release Assurance'
+      slack_channel: wg-rosa-cicd
+      slack_alias: rosa-release-assurance-team
+    labels:
+      - ci-failure
+      - rosa-e2e
+    jobs:
+      - name: HCP FVT IDP (rosa-cli)
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-hcp-staging-fvt-idp
+      - name: Classic FVT IDP (rosa-cli)
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-periodics-weekly-rosa-cli-classic-staging-fvt-idp
   - id: capa-e2e-stg
     name: CAPA E2E STG
     scope: component

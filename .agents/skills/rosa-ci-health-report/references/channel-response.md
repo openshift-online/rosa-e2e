@@ -240,7 +240,7 @@ last-resort fallback below.
 
 **Last-resort fallback (oversized registry only).** If the draft still exceeds
 the ~3000-character hard ceiling after every per-category link is gone — only
-possible once the registry has grown far past today's 21 categories, whose bare
+possible once the registry has grown far past today's 22 categories, whose bare
 lines total ~2200 characters — fall back to moving the healthiest bands into the
 complete category breakdown reply to stay under the ceiling: remove **green**
 lines first, then **white**, by band, never a yellow or red line while a
