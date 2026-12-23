@@ -17,6 +17,20 @@ tests:
   container:
     from: src
 
+- as: skill-tests
+  commands: |
+    python3 -m pip install --quiet PyYAML
+    make skill-test
+  container:
+    from: src
+
+- as: skill-lint
+  commands: |
+    python3 -m pip install --quiet skillsaw
+    make skill-lint
+  container:
+    from: src
+
 - as: lint
   commands: make lint
   container:

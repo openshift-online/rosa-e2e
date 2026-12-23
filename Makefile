@@ -1,4 +1,4 @@
-.PHONY: build test dry-run unit-test lint image clean configs configs-snapshot
+.PHONY: build test dry-run unit-test skill-test skill-lint lint image clean configs configs-snapshot
 
 GINKGO = go run github.com/onsi/ginkgo/v2/ginkgo
 LABEL_FILTER ?=
@@ -31,6 +31,21 @@ endif
 
 unit-test:
 	go test -mod=mod ./pkg/...
+
+# Unit tests for the .agents/skills/ tree (each skill's scripts/ suite).
+# PyYAML is required by the rosa-ci-health-report collector tests.
+skill-test:
+	@python3 -c "import yaml" 2>/dev/null || { echo "PyYAML missing — python3 -m pip install PyYAML"; exit 1; }
+	for d in .agents/skills/*/scripts; do \
+		[ -d "$$d" ] || continue; \
+		echo "==> $$d"; \
+		(cd "$$d" && python3 -m unittest discover -p 'test_*.py') || exit 1; \
+	done
+
+# Lint the agent-skill tree with skillsaw (config: .skillsaw.yaml).
+skill-lint:
+	@command -v skillsaw >/dev/null || { echo "skillsaw missing — python3 -m pip install skillsaw"; exit 1; }
+	skillsaw lint
 
 lint:
 	@which golangci-lint > /dev/null || go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
