@@ -117,6 +117,10 @@ var _ = Describe("HCP Node Pool Autoscaling",
 			Expect(err).NotTo(HaveOccurred())
 			DeferCleanup(cleanup)
 
+			// Registered after the namespace cleanup so it runs before it: DeferCleanup is
+			// last-in-first-out. Best-effort and failure-only; it asserts nothing.
+			registerAutoscalingFailureDiagnostics(tc, pool.ID(), autoscalingNamespace)
+
 			By("Resolving allocatable CPU of the worker nodes")
 			var allocatableMilliCPU int64
 			Eventually(func(g Gomega) bool {
