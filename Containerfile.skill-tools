@@ -1,0 +1,17 @@
+# CI-only image for the skill presubmits (skill-tests, skill-lint) declared in
+# openshift/release ci-operator config. Built FROM src so it carries the repo
+# source, and running as root so prow's test-container init (ART yum/dnf
+# wrapper) and the make targets can do their work - the same shape as the
+# Dockerfile.test images other repos use for CI tooling.
+#
+# Never shipped or promoted: it exists solely so `make skill-test` and
+# `make skill-lint` have python3, PyYAML and skillsaw available in Prow. The
+# skillsaw pin must match .skillsaw.yaml, the pre-commit hook rev and the
+# Makefile skill-lint install hint.
+
+FROM src
+
+USER root
+
+RUN dnf install -y python3-pip python3-pyyaml \
+ && python3 -m pip install skillsaw==0.23.0
