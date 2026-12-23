@@ -28,7 +28,7 @@ tests:
 - as: skill-lint
   run_if_changed: ^(\.agents/skills/.*|\.skillsaw\.yaml|Makefile)$
   commands: |
-    python3 -m pip install --quiet skillsaw
+    python3 -m pip install --quiet skillsaw==0.23.0
     make skill-lint
   container:
     from: src

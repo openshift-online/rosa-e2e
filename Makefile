@@ -44,7 +44,7 @@ skill-test:
 
 # Lint the agent-skill tree with skillsaw (config: .skillsaw.yaml).
 skill-lint:
-	@command -v skillsaw >/dev/null || { echo "skillsaw missing — python3 -m pip install skillsaw"; exit 1; }
+	@command -v skillsaw >/dev/null || { echo "skillsaw missing — python3 -m pip install skillsaw==0.23.0"; exit 1; }
 	skillsaw lint
 
 lint:
