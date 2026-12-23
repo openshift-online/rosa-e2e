@@ -6,7 +6,7 @@ The rotation is weekly (Monday 09:00 UTC to Monday 09:00 UTC), managed via a YAM
 
 - Schedule file: `data/teams/sd-sre/schedules/rosa-ci-watcher.yml` in app-interface
 - Pool: all ICs in the ROSA org, excluding PMs, HyperFleet, and GovCloud/FedRAMP members. Source of truth: `config/structures/hybrid_platforms/rosa/` in [hybrid-platforms/org](https://gitlab.cee.redhat.com/hybrid-platforms/org)
-- **Maintained monthly** by the CI Watcher weekly handover task (first Monday of each month). The handover checks for org changes and opens a GitLab MR against app-interface if the pool has changed
+- **Maintained monthly** by the `ci-watcher-handover` skill's schedule-maintenance step (first Monday of each month). The handover checks for org changes and opens a GitLab MR against app-interface if the pool has changed
 - No PagerDuty schedule is needed
 
 ## Rotation Structure

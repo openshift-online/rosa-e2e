@@ -19,6 +19,7 @@ The CI Watcher is a weekly rotating role where one person monitors ROSA CI job h
 - [ROSA Engineering Dashboard - Delivery](https://rosa-eng-dashboard.apps.engineering.openshift.org/delivery) — component deployment status across environments
 - [#rosa-prow-info](https://redhat-internal.slack.com/archives/C0AT31ERJLS) — real-time Prow job result notifications (failures tag `@rosa-ci-watcher`)
 - Chai-bot daily health report — posted to [#wg-rosa-cicd](https://redhat-internal.slack.com/archives/C0ADGRNAT8U) at 14:30 UTC with category pass rates and failure analysis
+- Weekly handover — posted to #wg-rosa-cicd by the `ci-watcher-handover` skill (Mondays 04:00 UTC) with the week's triage activity, the CI health snapshot, and role reminders; it also syncs the rotation pool with the ROSA org in the first week of each month
 
 ## Key Contacts
 
