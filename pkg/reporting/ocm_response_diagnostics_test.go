@@ -112,6 +112,55 @@ func TestDescribeOCMResponseSuccessStatus(t *testing.T) {
 	}
 }
 
+func TestDescribeOCMResponseCodeOnlyOmitsOperationID(t *testing.T) {
+	t.Parallel()
+
+	const endpoint = "/api/osd_fleet_mgmt/v1/management_clusters"
+
+	// "4815162342" matches ocmOperationIDPattern, so DescribeOCMResponse would publish it. The
+	// shared parser still extracts it here, but this helper discards it, so neither the value nor
+	// the field name can appear.
+	const wellFormedOperationID = "4815162342"
+
+	tests := []struct {
+		name   string
+		status int
+		code   string
+		want   string
+	}{
+		{
+			name: "well formed code and operation id", status: 401, code: "CLUSTERS-MGMT-401",
+			want: "unexpected OCM API response: endpoint=" + endpoint +
+				" status=401 code=CLUSTERS-MGMT-401",
+		},
+		{
+			// No usable code leaves the status as the only signal.
+			name: "unusable code", status: 500, code: "not a code",
+			want: "unexpected OCM API response: endpoint=" + endpoint +
+				" status=500 code=unavailable",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			rendered := DescribeOCMResponseCodeOnly(endpoint, test.status,
+				ocmErrorBody(t, test.code, wellFormedOperationID))
+
+			if rendered != test.want {
+				t.Errorf("got %q, want %q", rendered, test.want)
+			}
+			for _, omitted := range []string{wellFormedOperationID, "operation_id"} {
+				if strings.Contains(rendered, omitted) {
+					t.Errorf("operation identifier %q survived: %q", omitted, rendered)
+				}
+			}
+			assertNoForbiddenTokens(t, rendered)
+		})
+	}
+}
+
 func TestDescribeOCMResponseForbiddenKeepsIdentifiers(t *testing.T) {
 	t.Parallel()
 

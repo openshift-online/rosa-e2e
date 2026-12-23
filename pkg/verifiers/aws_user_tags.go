@@ -13,6 +13,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	sdk "github.com/openshift-online/ocm-sdk-go"
+
+	"github.com/openshift-online/rosa-e2e/pkg/reporting"
 )
 
 // Day-2 AWS tag validation (ROSAENG-77761): the specs verify that OCM tag
@@ -36,6 +38,29 @@ const (
 	nodePoolAWSField  = "aws_node_pool"
 	nodePoolOCMTagKey = "api.openshift.com/nodepool-ocm"
 	clusterIDTagKey   = "api.openshift.com/id"
+)
+
+// tagPatchTarget names one of the two tag PATCH routes. Both fields are
+// built from the literals below and are never derived from a request, and
+// the routes carry a "-" where the cluster and node pool identifiers belong,
+// so a failure can say which PATCH broke, and against which route, without
+// naming a customer resource.
+type tagPatchTarget struct {
+	label    string
+	endpoint string
+}
+
+const (
+	clusterTagLabel    = "cluster"
+	clusterTagEndpoint = clustersMgmtPath + "-"
+
+	nodePoolTagLabel    = "node pool"
+	nodePoolTagEndpoint = clustersMgmtPath + "-/node_pools/-"
+)
+
+var (
+	clusterTagTarget  = tagPatchTarget{label: clusterTagLabel, endpoint: clusterTagEndpoint}
+	nodePoolTagTarget = tagPatchTarget{label: nodePoolTagLabel, endpoint: nodePoolTagEndpoint}
 )
 
 // GetClusterUserTags returns the customer-managed cluster AWS tags
@@ -91,17 +116,19 @@ func parseUserTags(body []byte, field string) (map[string]string, error) {
 // a string value sets or updates the key, a nil value deletes it. Keys not
 // mentioned are left untouched (merge semantics).
 func UpdateClusterTags(ctx context.Context, conn *sdk.Connection, clusterID string, changes map[string]*string) error {
-	return patchTags(ctx, conn, clustersMgmtPath+url.PathEscape(clusterID), clusterAWSField, changes)
+	path := clustersMgmtPath + url.PathEscape(clusterID)
+	return patchTags(ctx, conn, path, clusterAWSField, clusterTagTarget, changes)
 }
 
 // UpdateNodePoolTags applies nullable tag changes to a node pool's
 // aws_node_pool.tags with the same merge semantics.
 func UpdateNodePoolTags(ctx context.Context, conn *sdk.Connection, clusterID, poolID string, changes map[string]*string) error {
 	path := clustersMgmtPath + url.PathEscape(clusterID) + "/node_pools/" + url.PathEscape(poolID)
-	return patchTags(ctx, conn, path, nodePoolAWSField, changes)
+	return patchTags(ctx, conn, path, nodePoolAWSField, nodePoolTagTarget, changes)
 }
 
-func patchTags(ctx context.Context, conn *sdk.Connection, path, field string, changes map[string]*string) error {
+func patchTags(ctx context.Context, conn *sdk.Connection, path, field string, target tagPatchTarget,
+	changes map[string]*string) error {
 	body, err := tagsPatchBody(field, changes)
 	if err != nil {
 		return err
@@ -111,13 +138,62 @@ func patchTags(ctx context.Context, conn *sdk.Connection, path, field string, ch
 		Header("Content-Type", "application/json").
 		Bytes(body).
 		SendContext(ctx)
-	if err != nil {
-		return fmt.Errorf("updating AWS tags: %w", err)
+
+	// Request.SendContext returns a nil response whenever Connection.RoundTrip
+	// fails, which covers the transport error and the non-JSON content type: the
+	// status is lost in both cases. It returns a non-nil response together with
+	// an error when the status line arrived but the body could not be read, and
+	// then the status is the one signal still worth reporting.
+	var status int
+	var responseBody []byte
+	if response != nil {
+		status, responseBody = response.Status(), response.Bytes()
 	}
-	if response.Status() >= 400 {
-		return fmt.Errorf("updating AWS tags: HTTP %d", response.Status())
+	return tagPatchOutcome(target, status, responseBody, err)
+}
+
+// tagPatchOutcome maps the result of a tag PATCH to nil or to an error safe
+// to publish in CI output. The failure conditions are exactly the ones
+// patchTags has always applied: a send error, or a status of 400 or above.
+// It is split from patchTags so the diagnostics are unit-testable without a
+// live service.
+//
+// Everything beyond the fixed target strings comes from pkg/reporting, which
+// is where this repository decides what an OCM failure may disclose. A tag
+// failure publishes the HTTP status, the "code" of an OCM error document when
+// it parses and matches the allowlist, and a fixed class for a send failure —
+// nothing else. The reason, details, href, headers and the response body are
+// dropped, and the send error's own text is never rendered: it embeds the
+// request URL, hence the cluster and node pool IDs, and for a non-JSON
+// response it also embeds a summary of the body.
+//
+// The operation ID is dropped rather than filtered out of a rendered string.
+// The published clusters_mgmt v1 error schema does not define the field, and
+// the SDK describes its value as one the serving deployment chooses, so no
+// contract bounds what it may contain. DescribeOCMResponseCodeOnly's shared
+// parser still extracts it, but that formatter discards it and has no field
+// for it, so no shape allowlist has to hold for this output to stay safe.
+//
+// The returned error deliberately does not wrap the send error: Gomega prints
+// a failing error's unexported fields by reflection, so a retained *url.Error
+// would reach the CI log in full despite never appearing in Error().
+func tagPatchOutcome(target tagPatchTarget, status int, body []byte, sendErr error) error {
+	switch {
+	case sendErr == nil && status < 400:
+		return nil
+	case status == 0:
+		return fmt.Errorf("updating %s AWS tags: %s",
+			target.label, reporting.DescribeOCMTransportError(target.endpoint, sendErr))
+	case sendErr != nil:
+		// A status arrived but its body did not, so the code is normally
+		// unavailable and the status carries the diagnosis. Name the read
+		// failure first: the status alone may well be a 2xx.
+		return fmt.Errorf("updating %s AWS tags: response body could not be read; %s",
+			target.label, reporting.DescribeOCMResponseCodeOnly(target.endpoint, status, body))
+	default:
+		return fmt.Errorf("updating %s AWS tags: %s",
+			target.label, reporting.DescribeOCMResponseCodeOnly(target.endpoint, status, body))
 	}
-	return nil
 }
 
 // tagsPatchBody builds the minimal merge-patch body for a tag update. Split
