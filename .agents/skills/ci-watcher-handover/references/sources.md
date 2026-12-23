@@ -48,7 +48,9 @@ assigned to ROSA CI, so this query uses a wider 14-day window to catch
 failures that may not have been triaged yet.
 
 Fields to fetch: `summary`, `status`, `assignee`, `priority`, `labels`,
-`updated`, `reporter`, `comment` (most recent comment only).
+`updated`, `resolutiondate`, `reporter`, `comment` (most recent comment
+only) — `resolutiondate` is what the Fixed bucket's `resolved >= -7d`
+rule is judged on; `updated` alone cannot establish it.
 
 Merge both result sets and categorize into three buckets:
 

@@ -96,7 +96,12 @@ Clone the app-interface repo
 named `rosa-ci-watcher-{YYYY-MM}`, and update the schedule file:
 
 - Remove entries for people no longer in the pool. If their scheduled week
-  is in the future, remove the entry; if it's already past, leave it.
+  is in the future, remove the entry and **close the vacated week**: shift
+  every subsequent entry one week earlier so each week keeps exactly one
+  assigned IC. Never leave a week unassigned — `@rosa-ci-watcher` follows
+  the schedule, so an empty week leaves the alias with no current IC. If
+  the scheduled week is already past, leave it. Mention the affected weeks
+  in the report line (step 6).
 - Append new entries for added people at the end of the schedule, each one
   week after the last existing entry, continuing the Monday 09:00 UTC
   cadence.

@@ -43,11 +43,14 @@ percentage, and never let it sort above a measured red.
 
 ## 3. Freshness gate
 
-If the artifact is missing or its `generated_at` is older than 48 hours, do
-not fall back to querying Prow inline. Print a single snapshot line
-instead — `CI Health snapshot unavailable (last successful report:
-{generated_at, or "none"})` — with the dashboard link from the template,
-and continue with the rest of the handover.
+The gate assumes the daily report's **every-day 14:30 UTC** cadence (the
+chai-bot scheduled task runs `30 14 * * *`, weekends included): a healthy
+artifact is never more than ~24 hours old at a Monday 04:00 handover. If the
+artifact is missing or its `generated_at` is older than 48 hours, that means
+roughly two scheduled runs were missed — do not fall back to querying Prow
+inline. Print a single snapshot line instead — `CI Health snapshot unavailable
+(last successful report: {generated_at, or "none"})` — with the dashboard
+link from the template, and continue with the rest of the handover.
 
 This gives the incoming watcher the same numbers the daily report
 published, with no second sweep.

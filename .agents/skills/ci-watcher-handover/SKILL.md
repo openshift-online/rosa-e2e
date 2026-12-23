@@ -34,13 +34,14 @@ demand.
 |------|------|-----------------------|
 | 1–3 | Gather activity: prow-info threads, triage Jiras, fix PRs | [references/sources.md](references/sources.md) |
 | 4 | Build the CI health snapshot from the daily report's artifact | [references/ci-health-snapshot.md](references/ci-health-snapshot.md) |
-| 5 | Compose and post the handover message | [references/message-template.md](references/message-template.md) |
+| 5 | Compose the handover message, run the monthly maintenance when it applies, add its report line, **then post** | [references/message-template.md](references/message-template.md) |
 | — | Monthly rotation-pool sync (first week of month only) | [references/schedule-maintenance.md](references/schedule-maintenance.md) |
 
 The monthly maintenance runs **only** when today's UTC day-of-month is
 between 1 and 7 (the first Monday handover of the month); otherwise skip it
-entirely. It runs after the handover message is composed, and its result is
-reported as a line in the message or a threaded reply.
+entirely. It runs after the handover message is composed and **before it is
+posted**, so its report line lands in the main message (a threaded reply is
+the fallback only when the main message is near the 2500-character limit).
 
 **Never re-derive pass rates from Prow in this conversation** — the
 full-registry history sweep is far too large to fetch inline; it is the same
@@ -86,8 +87,11 @@ workspace bundle extracts regular files only.
    searches (Slack/Jira/GitHub queries), step 4 reads one small YAML
    artifact, and step 5 composes the message. Run the procedure locally and
    **draft the message without posting it** — delivery is production-only.
-   A dry run with no artifact reachable exercises the freshness-gate
-   unavailable line, which is a designed outcome, not a failure.
+   A dry run also **skips the monthly schedule-maintenance step**: it opens
+   MRs against app-interface, so it never runs in advisory mode regardless
+   of the date. A dry run with no artifact reachable exercises the
+   freshness-gate unavailable line, which is a designed outcome, not a
+   failure.
 2. **Discoverability check**: after creating the symlink, start a session in
    this repo and confirm the `ci-watcher-handover` skill is discovered and
    that "draft the weekly handover" routes to it in advisory mode.

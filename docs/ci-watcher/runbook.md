@@ -26,7 +26,7 @@ flowchart TD
 
 ### Step 1: Review Chai-Bot Daily Health Report
 
-The chai-bot (SHIP) posts an automated CI health report to [#wg-rosa-cicd](https://redhat-internal.slack.com/archives/C0ADGRNAT8U) every weekday at 14:30 UTC (7:30 AM Pacific), 30 minutes after the Prow status job completes. This is your starting point for the day's triage.
+The chai-bot (SHIP) posts an automated CI health report to [#wg-rosa-cicd](https://redhat-internal.slack.com/archives/C0ADGRNAT8U) every day (including weekends) at 14:30 UTC (7:30 AM Pacific), 30 minutes after the Prow status job completes. This is your starting point for the day's triage.
 
 Review the report for:
 - Per-category pass rates and trends (ROSA E2E, OCM FVT, HCP Conformance, Classic STS Conformance)
