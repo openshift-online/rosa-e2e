@@ -288,6 +288,54 @@ categories:
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocm-fvt-periodic-cs-rosa-hcp-zero-egr-ocp5-lt-rc-staging-main
       - name: HCP Zero Egress Upgrade OCP5
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocm-fvt-periodic-cs-rosa-hcp-z-egr-upg-ocp5-ltrc-staging-main
+      - name: HCP Access Request OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-rosa-hcp-acc-req-latest-rc-staging-main
+        gating: false
+      - name: HCP AD OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-rosa-hcp-ad-latest-rc-staging-main
+        gating: false
+      - name: HCP Adobe OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-rosa-hcp-adobe-latest-rc-staging-main
+        gating: false
+      - name: HCP AMD64 OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-rosa-hcp-amd64-latest-rc-staging-main
+        gating: false
+      - name: HCP AMD64 Upgrade OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-rosa-hcp-amd64-upg-latest-rc-staging-main
+        gating: false
+      - name: HCP ARM OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-rosa-hcp-arm-latest-rc-staging-main
+        gating: false
+      - name: HCP Autonode OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-rosa-hcp-autonode-latest-rc-staging-main
+        gating: false
+      - name: HCP E2E OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-hcp-e2e-latest-rc-staging-main
+        gating: false
+      - name: HCP n-X Y-Upgrade OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-rosa-hcp-nx-y-upg-latest-rc-staging-main
+        gating: false
+      - name: HCP PL OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-rosa-hcp-pl-latest-rc-staging-main
+        gating: false
+      - name: HCP Sanity OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-sanity-latest-rc-staging-main
+        gating: false
+      - name: HCP Shared VPC OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-rosa-hcp-shvpc-latest-rc-staging-main
+        gating: false
+      - name: HCP Upgrade OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-rosa-hcp-upg-latest-rc-staging-main
+        gating: false
+      - name: HCP Y-Upgrade OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-rosa-hcp-y-upg-latest-rc-staging-main
+        gating: false
+      - name: HCP Zero Egress OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-rosa-hcp-zero-egr-latest-rc-staging-main
+        gating: false
+      - name: HCP Zero Egress Upgrade OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp423-ocm-fvt-periodic-cs-rosa-hcp-z-egr-upg-latest-rc-staging-main
+        gating: false
   - id: ocm-fvt-hcp-int
     name: OCM FVT HCP INT
     scope: component
@@ -397,6 +445,24 @@ categories:
       - name: STS Shared VPC OCP5
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-classic-staging-ocm-fvt-periodic-cs-rosa-sts-shvpc-ocp5-lt-rc-staging-main
         gating: false
+      - name: OSD RH AWS OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-classic-staging-ocp423-ocm-fvt-periodic-cs-osd-rh-aws-latest-rc-staging-main
+        gating: false
+      - name: ROSA AD OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-classic-staging-ocp423-ocm-fvt-periodic-cs-rosa-ad-latest-rc-staging-main
+        gating: false
+      - name: STS AD OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-classic-staging-ocp423-ocm-fvt-periodic-cs-rosa-sts-ad-latest-rc-staging-main
+        gating: false
+      - name: STS n-X Y-Upgrade OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-classic-staging-ocp423-ocm-fvt-periodic-cs-rosa-sts-nx-y-upg-latest-rc-staging-main
+        gating: false
+      - name: STS PL OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-classic-staging-ocp423-ocm-fvt-periodic-cs-rosa-sts-pl-latest-rc-staging-main
+        gating: false
+      - name: STS Shared VPC OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-classic-staging-ocp423-ocm-fvt-periodic-cs-rosa-sts-shvpc-latest-rc-staging-main
+        gating: false
   - id: ocm-fvt-classic-int
     name: OCM FVT Classic INT
     scope: component
@@ -474,6 +540,15 @@ categories:
         gating: false
       - name: GCP Firewall Rules
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-osd-gcp-staging-ocm-fvt-periodic-cs-osd-gcp-firewall-rules-staging-main
+        gating: false
+      - name: GCP Marketplace OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-osd-gcp-staging-ocp423-ocm-fvt-periodic-cs-osd-ccs-gcp-marketplace-staging-main
+        gating: false
+      - name: GCP n-X Y-Upgrade OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-osd-gcp-staging-ocp423-ocm-fvt-periodic-cs-osd-gcp-nx-y-upgrade-staging-main
+        gating: false
+      - name: GCP WIF SV OCP4.23
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-osd-gcp-staging-ocp423-ocm-fvt-periodic-cs-osd-gcp-wif-sv-staging-main
         gating: false
   - id: ocm-fvt-gcp-prd
     name: OCM FVT GCP PROD
