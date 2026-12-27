@@ -65,6 +65,8 @@ component_prow_filters:
   splunk-forwarder-operator: "https://prow.ci.openshift.org/?type=periodic&job=*splunk-forwarder-operator*e2e*promotion*"
   aws-account-operator: "https://prow.ci.openshift.org/?type=periodic&job=*aws-account-operator*hive-e2e*promotion*"
   managed-cluster-validating-webhooks: "https://prow.ci.openshift.org/?type=periodic&job=*managed-cluster-validating-webhooks*rosa-sts-e2e*promotion*"
+  managed-node-metadata-operator: "https://prow.ci.openshift.org/?type=periodic&job=*managed-node-metadata-operator*rosa-sts-e2e*promotion*"
+  pagerduty-operator: "https://prow.ci.openshift.org/?type=periodic&job=*pagerduty-operator*hive-e2e*promotion*"
 
 
 # Interim team identity for teams the org repo does not describe yet
@@ -666,7 +668,7 @@ categories:
 
   - id: sre-operator-e2e
     scope: component
-    components: [certman-operator, cloud-ingress-operator, rbac-permissions-operator, route-monitor-operator, configure-alertmanager-operator, aws-vpce-operator, managed-upgrade-operator, ocm-agent-operator, osd-metrics-exporter, splunk-forwarder-operator, aws-account-operator, managed-cluster-validating-webhooks]
+    components: [certman-operator, cloud-ingress-operator, rbac-permissions-operator, route-monitor-operator, configure-alertmanager-operator, aws-vpce-operator, managed-upgrade-operator, ocm-agent-operator, osd-metrics-exporter, splunk-forwarder-operator, aws-account-operator, managed-cluster-validating-webhooks, managed-node-metadata-operator, pagerduty-operator]
     name: SRE Operator E2E
     gating: false
     team: mcs_rocket
@@ -763,6 +765,16 @@ categories:
       - name: AVO Promotion STG
         prow_job: periodic-ci-openshift-aws-vpce-operator-main-rosa-hcp-mc-e2e-promotion-stage
         labels: [aws-vpce-operator]
+      # RMO also runs on the HCP management cluster, added in the same
+      # openshift/release PR (#83214) as the AVO MC pair. Production gating for
+      # the HCP MC promotion jobs is unverified, so both entries inherit the
+      # category default gating: false until it is.
+      - name: RMO MC Promotion INT
+        prow_job: periodic-ci-openshift-route-monitor-operator-master-rosa-hcp-mc-e2e-promotion-int
+        labels: [route-monitor-operator]
+      - name: RMO MC Promotion STG
+        prow_job: periodic-ci-openshift-route-monitor-operator-master-rosa-hcp-mc-e2e-promotion-stage
+        labels: [route-monitor-operator]
       # OSD GCP
       - name: RMO GCP INT
         prow_job: periodic-ci-openshift-route-monitor-operator-master-osd-gcp-e2e-promotion-int
@@ -799,6 +811,33 @@ categories:
         prow_job: periodic-ci-openshift-splunk-forwarder-operator-master-osd-gcp-e2e-promotion-stage
         gating: true
         labels: [splunk-forwarder-operator]
+      # CIO's OSD GCP promotion pair (openshift/release#83951). Unlike the
+      # other GCP STG rows, no gate-consumer evidence was found for it, so it
+      # inherits the category default gating: false until that is verified.
+      - name: CIO GCP INT
+        prow_job: periodic-ci-openshift-cloud-ingress-operator-master-osd-gcp-e2e-promotion-int
+        labels: [cloud-ingress-operator]
+      - name: CIO GCP STG
+        prow_job: periodic-ci-openshift-cloud-ingress-operator-master-osd-gcp-e2e-promotion-stage
+        labels: [cloud-ingress-operator]
+      # MNMO and PDO run the same promotion-pipeline periodics as the operators
+      # above but were never tracked. Both components carry an e2e_saas entry in
+      # configs/component-deployments.yaml (saas-mnmo-prow-e2e,
+      # saas-pagerduty-operator-prow-e2e), which is the promotion trigger
+      # evidence; production gating is unverified, so all four entries inherit
+      # the category default gating: false until it is.
+      - name: MNMO Promotion INT
+        prow_job: periodic-ci-openshift-managed-node-metadata-operator-main-rosa-sts-e2e-promotion-int
+        labels: [managed-node-metadata-operator]
+      - name: MNMO Promotion STG
+        prow_job: periodic-ci-openshift-managed-node-metadata-operator-main-rosa-sts-e2e-promotion-stage
+        labels: [managed-node-metadata-operator]
+      - name: PDO Promotion INT
+        prow_job: periodic-ci-openshift-pagerduty-operator-master-hive-e2e-promotion-int
+        labels: [pagerduty-operator]
+      - name: PDO Promotion STG
+        prow_job: periodic-ci-openshift-pagerduty-operator-master-hive-e2e-promotion-stage
+        labels: [pagerduty-operator]
 
   - id: terraform-provider-rhcs-jobs
     scope: component
