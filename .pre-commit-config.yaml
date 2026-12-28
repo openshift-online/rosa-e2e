@@ -10,7 +10,7 @@ repos:
         args: ['--maxkb=500']
       - id: check-merge-conflict
   - repo: https://github.com/stbenjam/skillsaw
-    rev: v0.23.0
+    rev: v0.25.0
     hooks:
       - id: skillsaw
   - repo: https://github.com/golangci/golangci-lint
