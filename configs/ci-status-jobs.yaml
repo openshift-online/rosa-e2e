@@ -345,6 +345,55 @@ categories:
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocm-fvt-periodic-cs-rosa-hcp-zero-egr-ocp5-lt-rc-staging-main
       - name: HCP Zero Egress Upgrade OCP5
         prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocm-fvt-periodic-cs-rosa-hcp-z-egr-upg-ocp5-ltrc-staging-main
+      # OCP5.1
+      - name: HCP AD OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-rosa-hcp-ad-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP AMD64 OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-rosa-hcp-amd64-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP AMD64 Upgrade OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-rosa-hcp-amd64-upg-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP ARM OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-rosa-hcp-arm-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP Access Request OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-rosa-hcp-acc-req-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP Adobe OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-rosa-hcp-adobe-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP Autonode OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-rosa-hcp-autonode-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP E2E OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-hcp-e2e-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP PL OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-rosa-hcp-pl-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP Sanity OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-sanity-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP Shared VPC OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-rosa-hcp-shvpc-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP Upgrade OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-rosa-hcp-upg-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP Y-Upgrade OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-rosa-hcp-y-upg-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP Zero Egress OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-rosa-hcp-zero-egr-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP Zero Egress Upgrade OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-rosa-hcp-z-egr-upg-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
+      - name: HCP n-X Y-Upgrade OCP5.1
+        prow_job: periodic-ci-openshift-online-rosa-e2e-main-ocm-fvt-rosa-hcp-staging-ocp51-ocm-fvt-periodic-cs-rosa-hcp-nx-y-upg-latest-rc-staging-main
+        gating: false  # new OCP 5.1 RC family; production gate wiring unverified
 
   - id: ocm-fvt-hcp-int
     scope: component
