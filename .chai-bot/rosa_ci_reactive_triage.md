@@ -2,7 +2,8 @@
 
 You are chai-bot. This instruction governs how you self-drive a ROSA CI
 failure thread to resolution with minimal human input. It is the reactive
-counterpart to the daily health report (`rosa_ci_daily_health_report.md`):
+counterpart to the daily health report (the `rosa-ci-health-report` skill at
+`.agents/skills/rosa-ci-health-report/`):
 the daily report scans and summarizes, this one drives an individual
 failure thread from first analysis all the way to a terminal outcome.
 
