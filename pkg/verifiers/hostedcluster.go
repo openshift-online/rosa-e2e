@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -26,12 +27,24 @@ var (
 
 // VerifyHostedClusterHealthy verifies that a HostedCluster CR has Available=True and Degraded=False.
 func VerifyHostedClusterHealthy(ctx context.Context, dynamicClient dynamic.Interface, namespace, name string) error {
+	_, _, err := ObserveHostedClusterHealth(ctx, dynamicClient, namespace, name)
+	return err
+}
+
+// ObserveHostedClusterHealth applies exactly the criteria and the single read of
+// VerifyHostedClusterHealthy and additionally returns the HostedCluster the verdict was
+// computed from, together with the time that read completed. It exists so a failed spec
+// can report the conditions the assertion actually judged instead of re-reading the CR;
+// it adds no retry, grace period or further request. The object is nil when the read
+// failed, and callers must treat it as read-only.
+func ObserveHostedClusterHealth(ctx context.Context, dynamicClient dynamic.Interface, namespace, name string) (*unstructured.Unstructured, time.Time, error) {
 	hc, err := dynamicClient.Resource(hostedClusterGVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
+	observedAt := time.Now().UTC()
 	if err != nil {
-		return fmt.Errorf("getting HostedCluster %s/%s: %w", namespace, name, err)
+		return nil, observedAt, fmt.Errorf("getting HostedCluster %s/%s: %w", namespace, name, err)
 	}
 
-	return verifyConditions(hc, "HostedCluster", namespace, name)
+	return hc, observedAt, verifyConditions(hc, "HostedCluster", namespace, name)
 }
 
 // VerifyNodePoolHealthy verifies that all NodePool CRs in a namespace are healthy.

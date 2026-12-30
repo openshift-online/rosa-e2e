@@ -23,16 +23,17 @@ const (
 	diagnosticMaxBytes = 512 * 1024
 )
 
-// WriteMCFailureDiagnostics returns one of these sentinels, so DiagnosticsStage can name
-// the stage that stopped a snapshot without any caller reading an error's text. Their
-// messages are fixed and carry no API, cluster or filesystem detail.
+// The failure-diagnostics collectors in this package return one of these sentinels, so
+// DiagnosticsStage can name the stage that stopped a snapshot without any caller reading
+// an error's text. The messages are fixed, collector-neutral, and carry no API, cluster
+// or filesystem detail.
 var (
-	errDiagnosticsScope         = errors.New("MC diagnostics require initialized clients and resolved namespaces")
-	errDiagnosticsSerialization = errors.New("MC diagnostics serialization failed")
-	errDiagnosticsSizeLimit     = errors.New("MC diagnostics size limit exceeded")
-	errDiagnosticsDirectory     = errors.New("MC diagnostics directory unavailable")
-	errDiagnosticsFile          = errors.New("MC diagnostics file unavailable")
-	errDiagnosticsWrite         = errors.New("MC diagnostics write failed")
+	errDiagnosticsScope         = errors.New("diagnostics require initialized clients and a resolved scope")
+	errDiagnosticsSerialization = errors.New("diagnostics serialization failed")
+	errDiagnosticsSizeLimit     = errors.New("diagnostics size limit exceeded")
+	errDiagnosticsDirectory     = errors.New("diagnostics directory unavailable")
+	errDiagnosticsFile          = errors.New("diagnostics file unavailable")
+	errDiagnosticsWrite         = errors.New("diagnostics write failed")
 )
 
 // The stages DiagnosticsStage can report. The set is closed: an unrecognized error is
@@ -162,10 +163,17 @@ func rolloutOwner(meta metav1.ObjectMeta, kind string) (string, string) {
 	return "", ""
 }
 
-func safeCondition(kind, status string, generation int64, transition string) (healthCondition, bool) {
-	switch kind {
-	case "Available", "Degraded", "Progressing", "ReplicaFailure", "Ready", "ContainersReady", "Initialized", "PodScheduled":
-	default:
+// mcDiagnosticConditions is the condition allowlist WriteMCFailureDiagnostics publishes.
+var mcDiagnosticConditions = map[string]bool{
+	"Available": true, "Degraded": true, "Progressing": true, "ReplicaFailure": true,
+	"Ready": true, "ContainersReady": true, "Initialized": true, "PodScheduled": true,
+}
+
+// safeCondition projects one condition. A type outside the caller's allowlist, or a
+// status outside the three Kubernetes condition statuses, is dropped rather than
+// described, and a transition time that is not RFC3339 is omitted.
+func safeCondition(allowed map[string]bool, kind, status string, generation int64, transition string) (healthCondition, bool) {
+	if !allowed[kind] {
 		return healthCondition{}, false
 	}
 	if status != "True" && status != "False" && status != "Unknown" {
@@ -175,6 +183,34 @@ func safeCondition(kind, status string, generation int64, transition string) (he
 		transition = ""
 	}
 	return healthCondition{Type: kind, Status: status, ObservedGeneration: generation, LastTransitionTime: transition}, true
+}
+
+// diagnosticPodPhase keeps an unexpected phase out of the artifact.
+func diagnosticPodPhase(phase corev1.PodPhase) string {
+	switch phase {
+	case corev1.PodPending, corev1.PodRunning, corev1.PodSucceeded, corev1.PodFailed, corev1.PodUnknown:
+		return string(phase)
+	default:
+		return "Unknown"
+	}
+}
+
+// writeDiagnosticArtifact writes output as a new snapshot file under the given
+// subdirectory of ARTIFACT_DIR, which is the path CI already publishes.
+func writeDiagnosticArtifact(subdirectory string, output []byte) error {
+	directory := os.Getenv("ARTIFACT_DIR")
+	if directory == "" {
+		directory = "/tmp"
+	}
+	directory = filepath.Join(directory, subdirectory)
+	if err := os.MkdirAll(directory, 0755); err != nil {
+		return errDiagnosticsDirectory
+	}
+	file, err := os.CreateTemp(directory, "snapshot-*.json")
+	if err != nil {
+		return errDiagnosticsFile
+	}
+	return writeDiagnosticFile(file, output)
 }
 
 func readStatus(err error) string {
@@ -219,7 +255,7 @@ func WriteMCFailureDiagnostics(ctx context.Context, client kubernetes.Interface,
 			revision := numericRevision(deployment.Annotations["deployment.kubernetes.io/revision"])
 			item := rolloutSnapshot{rolloutIdentity: diagnosticIdentity(deployment.ObjectMeta), Revision: revision, Desired: deployment.Spec.Replicas, Replicas: deployment.Status.Replicas, Ready: deployment.Status.ReadyReplicas, Available: deployment.Status.AvailableReplicas, Updated: deployment.Status.UpdatedReplicas, Unavailable: deployment.Status.UnavailableReplicas, ObservedGeneration: deployment.Status.ObservedGeneration}
 			for _, condition := range deployment.Status.Conditions[:min(len(deployment.Status.Conditions), 16)] {
-				if safe, ok := safeCondition(string(condition.Type), string(condition.Status), 0, condition.LastTransitionTime.Format(time.RFC3339)); ok {
+				if safe, ok := safeCondition(mcDiagnosticConditions, string(condition.Type), string(condition.Status), 0, condition.LastTransitionTime.Format(time.RFC3339)); ok {
 					item.Conditions = append(item.Conditions, safe)
 				}
 			}
@@ -248,14 +284,9 @@ func WriteMCFailureDiagnostics(ctx context.Context, client kubernetes.Interface,
 		for _, pod := range list.Items[:min(len(list.Items), diagnosticLimit)] {
 			truncated = truncated || len(pod.Status.Conditions) > 16 || len(pod.Status.ContainerStatuses) > 32
 			ownerName, ownerUID := rolloutOwner(pod.ObjectMeta, "ReplicaSet")
-			phase := "Unknown"
-			switch pod.Status.Phase {
-			case corev1.PodPending, corev1.PodRunning, corev1.PodSucceeded, corev1.PodFailed, corev1.PodUnknown:
-				phase = string(pod.Status.Phase)
-			}
-			item := podSnapshot{rolloutIdentity: diagnosticIdentity(pod.ObjectMeta), OwnerName: ownerName, OwnerUID: ownerUID, Phase: phase}
+			item := podSnapshot{rolloutIdentity: diagnosticIdentity(pod.ObjectMeta), OwnerName: ownerName, OwnerUID: ownerUID, Phase: diagnosticPodPhase(pod.Status.Phase)}
 			for _, condition := range pod.Status.Conditions[:min(len(pod.Status.Conditions), 16)] {
-				if safe, ok := safeCondition(string(condition.Type), string(condition.Status), condition.ObservedGeneration, condition.LastTransitionTime.Format(time.RFC3339)); ok {
+				if safe, ok := safeCondition(mcDiagnosticConditions, string(condition.Type), string(condition.Status), condition.ObservedGeneration, condition.LastTransitionTime.Format(time.RFC3339)); ok {
 					item.Conditions = append(item.Conditions, safe)
 				}
 			}
@@ -291,7 +322,7 @@ func WriteMCFailureDiagnostics(ctx context.Context, client kubernetes.Interface,
 			status, _, _ := unstructured.NestedString(condition, "status")
 			generation, _, _ := unstructured.NestedInt64(condition, "observedGeneration")
 			transition, _, _ := unstructured.NestedString(condition, "lastTransitionTime")
-			if safe, ok := safeCondition(kind, status, generation, transition); ok && !seen[kind] {
+			if safe, ok := safeCondition(mcDiagnosticConditions, kind, status, generation, transition); ok && !seen[kind] {
 				snapshot.HCConditions = append(snapshot.HCConditions, safe)
 				seen[kind] = true
 			}
@@ -321,19 +352,7 @@ func WriteMCFailureDiagnostics(ctx context.Context, client kubernetes.Interface,
 			return errDiagnosticsSerialization
 		}
 	}
-	directory := os.Getenv("ARTIFACT_DIR")
-	if directory == "" {
-		directory = "/tmp"
-	}
-	directory = filepath.Join(directory, "mc-failure-diagnostics")
-	if err := os.MkdirAll(directory, 0755); err != nil {
-		return errDiagnosticsDirectory
-	}
-	file, err := os.CreateTemp(directory, "snapshot-*.json")
-	if err != nil {
-		return errDiagnosticsFile
-	}
-	return writeDiagnosticFile(file, output)
+	return writeDiagnosticArtifact("mc-failure-diagnostics", output)
 }
 
 func writeDiagnosticFile(file *os.File, output []byte) error {

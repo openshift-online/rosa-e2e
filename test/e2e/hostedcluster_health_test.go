@@ -10,6 +10,7 @@ import (
 
 	"github.com/openshift-online/rosa-e2e/pkg/framework"
 	"github.com/openshift-online/rosa-e2e/pkg/labels"
+	"github.com/openshift-online/rosa-e2e/pkg/reporting"
 	"github.com/openshift-online/rosa-e2e/pkg/verifiers"
 )
 
@@ -45,7 +46,11 @@ var _ = Describe("ROSA HCP HostedCluster Health", labels.Critical, labels.Positi
 		Expect(ns).NotTo(BeNil(), "could not resolve HCP namespaces on MC")
 
 		By("Verifying HostedCluster CR in " + ns.HCNamespace)
-		Expect(verifiers.VerifyHostedClusterHealthy(ctx, tc.MCDynamicClient(), ns.HCNamespace, ns.ClusterName)).To(Succeed())
+		// The verdict, its criteria and its single read are unchanged; the observed CR is
+		// kept so a failure can be diagnosed from the conditions this assertion judged.
+		observed, observedAt, err := verifiers.ObserveHostedClusterHealth(ctx, tc.MCDynamicClient(), ns.HCNamespace, ns.ClusterName)
+		registerHCPHealthFailureDiagnostics(tc, &reporting.HostedClusterObservation{Object: observed, ObservedAt: observedAt})
+		Expect(err).To(Succeed())
 	})
 
 	It("should have healthy NodePool CRs", func(ctx context.Context) {
