@@ -35,7 +35,7 @@ RUN curl -sL https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/op
 # binary and its libraries on one version.
 FROM registry.access.redhat.com/hi/jq:1.8@sha256:77995fd0bdcde4d3f5cb93fa7584c7e9090b0c1a745bd61604a5071b32a2eff8 AS jq
 
-FROM registry.access.redhat.com/hi/core-runtime:2.43@sha256:0f784c962efe617084b41960851e6b897c07579e87234e4580954fc48da591a9
+FROM registry.access.redhat.com/hi/core-runtime:2.43@sha256:d292dd0749d61c4c87bdaeac634ac3a7bdcde95fb1f394e8902ba325af523b19
 
 LABEL com.redhat.component="rosa-e2e" \
       name="rosa-e2e" \
