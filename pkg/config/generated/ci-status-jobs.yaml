@@ -673,6 +673,7 @@ categories:
       - configure-alertmanager-operator
       - aws-vpce-operator
       - managed-upgrade-operator
+      - ocm-agent
       - ocm-agent-operator
       - osd-metrics-exporter
       - splunk-forwarder-operator
@@ -725,6 +726,16 @@ categories:
         gating: true
         labels:
           - ocm-agent-operator
+      - name: OCM Agent Promotion INT
+        prow_job: periodic-ci-openshift-ocm-agent-master-rosa-sts-e2e-promotion-int
+        gating: false
+        labels:
+          - ocm-agent
+      - name: OCM Agent Promotion STG
+        prow_job: periodic-ci-openshift-ocm-agent-master-rosa-sts-e2e-promotion-stage
+        gating: false
+        labels:
+          - ocm-agent
       - name: OME Promotion INT
         prow_job: periodic-ci-openshift-osd-metrics-exporter-main-rosa-sts-e2e-promotion-int
         labels:
@@ -832,6 +843,16 @@ categories:
         gating: true
         labels:
           - ocm-agent-operator
+      - name: OCM Agent GCP INT
+        prow_job: periodic-ci-openshift-ocm-agent-master-osd-gcp-e2e-promotion-int
+        gating: false
+        labels:
+          - ocm-agent
+      - name: OCM Agent GCP STG
+        prow_job: periodic-ci-openshift-ocm-agent-master-osd-gcp-e2e-promotion-stage
+        gating: false
+        labels:
+          - ocm-agent
       - name: SFO GCP INT
         prow_job: periodic-ci-openshift-splunk-forwarder-operator-master-osd-gcp-e2e-promotion-int
         labels:

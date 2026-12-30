@@ -666,7 +666,7 @@ categories:
 
   - id: sre-operator-e2e
     scope: component
-    components: [certman-operator, cloud-ingress-operator, rbac-permissions-operator, route-monitor-operator, configure-alertmanager-operator, aws-vpce-operator, managed-upgrade-operator, ocm-agent-operator, osd-metrics-exporter, splunk-forwarder-operator, aws-account-operator, managed-cluster-validating-webhooks]
+    components: [certman-operator, cloud-ingress-operator, rbac-permissions-operator, route-monitor-operator, configure-alertmanager-operator, aws-vpce-operator, managed-upgrade-operator, ocm-agent, ocm-agent-operator, osd-metrics-exporter, splunk-forwarder-operator, aws-account-operator, managed-cluster-validating-webhooks]
     name: SRE Operator E2E
     gating: false
     team: mcs_rocket
@@ -703,6 +703,18 @@ categories:
         prow_job: periodic-ci-openshift-ocm-agent-operator-master-rosa-sts-e2e-promotion-stage
         gating: true
         labels: [ocm-agent-operator]
+      # ocm-agent is a separate component from ocm-agent-operator and has its
+      # own promotion e2e jobs. Explicit gating: false on all four -- production
+      # gate wiring for ocm-agent is unverified, so these stay informational
+      # signal rather than inheriting a sibling operator's gate.
+      - name: OCM Agent Promotion INT
+        prow_job: periodic-ci-openshift-ocm-agent-master-rosa-sts-e2e-promotion-int
+        gating: false
+        labels: [ocm-agent]
+      - name: OCM Agent Promotion STG
+        prow_job: periodic-ci-openshift-ocm-agent-master-rosa-sts-e2e-promotion-stage
+        gating: false
+        labels: [ocm-agent]
       - name: OME Promotion INT
         prow_job: periodic-ci-openshift-osd-metrics-exporter-main-rosa-sts-e2e-promotion-int
         labels:
@@ -792,6 +804,14 @@ categories:
         prow_job: periodic-ci-openshift-ocm-agent-operator-master-osd-gcp-e2e-promotion-stage
         gating: true
         labels: [ocm-agent-operator]
+      - name: OCM Agent GCP INT
+        prow_job: periodic-ci-openshift-ocm-agent-master-osd-gcp-e2e-promotion-int
+        gating: false
+        labels: [ocm-agent]
+      - name: OCM Agent GCP STG
+        prow_job: periodic-ci-openshift-ocm-agent-master-osd-gcp-e2e-promotion-stage
+        gating: false
+        labels: [ocm-agent]
       - name: SFO GCP INT
         prow_job: periodic-ci-openshift-splunk-forwarder-operator-master-osd-gcp-e2e-promotion-int
         labels: [splunk-forwarder-operator]
