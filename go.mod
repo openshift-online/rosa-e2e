@@ -12,7 +12,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/kms v1.65.2
 	github.com/aws/aws-sdk-go-v2/service/route53 v1.76.2
 	github.com/onsi/ginkgo/v2 v2.36.0
-	github.com/onsi/gomega v1.47.4
+	github.com/onsi/gomega v1.47.5
 	github.com/openshift-eng/openshift-tests-extension v0.0.0-20261207231632-ef4d79094981
 	github.com/openshift-online/ocm-sdk-go v0.1.523
 	gopkg.in/yaml.v3 v3.0.1
