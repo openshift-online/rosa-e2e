@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -14,6 +15,16 @@ import (
 )
 
 var _ = Describe("ROSA HCP HostedCluster Health", labels.Critical, labels.Positive, labels.HCP, labels.ManagedService, labels.MCAccess, func() {
+	// HostedCluster status conditions are reconciled asynchronously, so a
+	// condition such as Degraded=True/UnavailableReplicas can lag behind the
+	// control plane workloads it describes. Poll the CR for a bounded period
+	// rather than reading it once: a cluster that is genuinely unhealthy stays
+	// unhealthy and still fails with the verifier's own message.
+	const (
+		hostedClusterHealthTimeout = 3 * time.Minute
+		hostedClusterHealthPoll    = 15 * time.Second
+	)
+
 	It("should have all HCP namespace deployments healthy", func(ctx context.Context) {
 		tc := framework.NewTestContext(cfg, conn)
 
@@ -45,7 +56,12 @@ var _ = Describe("ROSA HCP HostedCluster Health", labels.Critical, labels.Positi
 		Expect(ns).NotTo(BeNil(), "could not resolve HCP namespaces on MC")
 
 		By("Verifying HostedCluster CR in " + ns.HCNamespace)
-		Expect(verifiers.VerifyHostedClusterHealthy(ctx, tc.MCDynamicClient(), ns.HCNamespace, ns.ClusterName)).To(Succeed())
+		Eventually(func(ctx context.Context) error {
+			return verifiers.VerifyHostedClusterHealthy(ctx, tc.MCDynamicClient(), ns.HCNamespace, ns.ClusterName)
+		}).WithContext(ctx).
+			WithTimeout(hostedClusterHealthTimeout).
+			WithPolling(hostedClusterHealthPoll).
+			Should(Succeed())
 	})
 
 	It("should have healthy NodePool CRs", func(ctx context.Context) {
