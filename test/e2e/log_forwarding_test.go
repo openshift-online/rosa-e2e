@@ -126,83 +126,155 @@ func resolveCloudWatchForwarder(ctx context.Context) (*cmv1.LogForwarder, string
 	return fw, logGroup
 }
 
-var _ = Describe("Log Forwarding: Control Plane Logs",
-	labels.Medium, labels.Positive, labels.HCP, labels.LogForwarding, labels.CustomerFeatures, labels.DataPlane, func() {
-		BeforeEach(func() {
-			skipUnlessLogForwarding()
-		})
-
-		It("should expose the control-plane log forwarder via OCM", func(ctx context.Context) {
-			fw, _ := resolveCloudWatchForwarder(ctx)
-
-			By("Reporting the forwarder configuration")
-			GinkgoWriter.Printf("log forwarder %s: groups=%v applications=%v cloudwatch log group=%s role=%s\n",
-				fw.ID(), verifiers.ForwarderGroupIDs(fw), fw.Applications(),
-				fw.Cloudwatch().LogGroupName(), fw.Cloudwatch().LogDistributionRoleArn())
-			if status := fw.Status(); status != nil && !status.Empty() {
-				GinkgoWriter.Printf("log forwarder status: state=%q message=%q resolved applications=%v\n",
-					status.State(), status.Message(), status.ResolvedApplications())
-			}
-		})
-
-		It("should deliver logs from every forwarded log group to the CloudWatch destination", func(ctx context.Context) {
-			fw, logGroup := resolveCloudWatchForwarder(ctx)
-
-			tc := framework.NewTestContext(cfg, conn)
-			By("Initializing AWS clients")
-			Expect(tc.InitAWSClients(ctx)).To(Succeed())
-
-			// Streams in the destination are named after the producing pod
-			// (<app>-<replicaset-hash>-<pod-hash>); a group is delivering when
-			// one of its applications has a stream with a recent event. The
-			// freshness window covers the cluster's installation (control-plane
-			// applications log during rollout), so a quiet but healthy
-			// application still counts.
-			window := envDuration("LOG_FORWARDER_GROUP_DELIVERY_WINDOW", time.Hour)
-			notBefore := time.Now().Add(-window)
-
-			timeout := envDuration("LOG_FORWARDER_DELIVERY_TIMEOUT", defaultAuditDeliveryTimeout)
-			By("Waiting for every forwarded log group to deliver to " + logGroup)
-			Expect(verifiers.VerifyGroupDelivery(ctx, tc.CloudWatchLogsClient(), fw, logGroup,
-				notBefore, timeout)).To(Succeed(), "every forwarded log group must deliver")
-		})
-
-		It("should deliver audit events to the CloudWatch destination", func(ctx context.Context) {
-			_, logGroup := resolveCloudWatchForwarder(ctx)
-
-			tc := framework.NewTestContext(cfg, conn)
-			namespace, startTime := createMarkerNamespace(ctx, tc)
-
-			By("Initializing AWS clients")
-			Expect(tc.InitAWSClients(ctx)).To(Succeed())
-
-			timeout := envDuration("LOG_FORWARDER_DELIVERY_TIMEOUT", defaultAuditDeliveryTimeout)
-			By("Waiting for the marker's audit events in CloudWatch log group " + logGroup)
-			events, err := verifiers.WaitForAuditMarkerInCloudWatch(ctx, tc.CloudWatchLogsClient(),
-				logGroup, namespace, startTime, timeout)
-			Expect(err).NotTo(HaveOccurred(), "waiting for the marker in CloudWatch")
-			By("Marker events found in the destination")
-			for _, event := range events {
-				GinkgoWriter.Printf("cloudwatch event: %s\n", truncateForLog(eventMessage(event), 400))
-			}
-
-			By("Validating the audit record shape")
-			audit, err := verifiers.AuditEventForMarker(events, namespace)
-			if err != nil {
-				// Delivery is proven; only the record shape is not what we expect.
-				// The api log group payload is confirmed on staging (raw
-				// audit.k8s.io/v1 JSON), so the shape assertion is strict by
-				// default; opt out with LOG_FORWARDER_STRICT_AUDIT_SHAPE=false.
-				if os.Getenv("LOG_FORWARDER_STRICT_AUDIT_SHAPE") != "false" {
-					Fail(err.Error())
-				}
-				GinkgoWriter.Printf("WARNING: %v\n", err)
-				return
-			}
-			GinkgoWriter.Printf("audit record: verb=%s object=%s stage=%s\n",
-				audit["verb"], namespace, audit["stage"])
-		})
+// The customer-plane specs share one Ordered container because the negative
+// spec deletes the forwarder the positive specs depend on. Ginkgo shuffles
+// top-level containers per suite seed, so as separate containers the deletion
+// could run first and strand the positive specs without a forwarder. Specs in
+// an Ordered container are one execution group and are never shuffled, which
+// pins the deletion after the positive specs for every seed, with and without
+// --randomize-all, and keeps the group on one process under `ginkgo -p`.
+// ContinueOnFailure preserves the previous behaviour of independent containers:
+// a failing positive spec does not stop the deletion spec from running.
+//
+// Grouping the specs must not re-identify them: a spec's reported name is its
+// container texts plus its own text, and the JUnit reporter appends the labels
+// in container-then-leaf order, so both the texts and the label order are part
+// of the identity CI history is keyed on. The container text is therefore
+// "Log Forwarding:" with the original container names kept as the nested
+// contexts ("Log Forwarding: Control Plane Logs …", "Log Forwarding: Stopped
+// …"), and only labels.Medium — the first label of both original containers —
+// moves to the parent, with the rest repeated per context in their original
+// order. Each spec keeps byte-identical name, label set and label order, so
+// the positive-only, negative-only and platform selectors are unchanged.
+var _ = Describe("Log Forwarding:", Ordered, ContinueOnFailure, labels.Medium, func() {
+	BeforeEach(func() {
+		skipUnlessLogForwarding()
 	})
+
+	Context("Control Plane Logs",
+		labels.Positive, labels.HCP, labels.LogForwarding, labels.CustomerFeatures, labels.DataPlane, func() {
+			It("should expose the control-plane log forwarder via OCM", func(ctx context.Context) {
+				fw, _ := resolveCloudWatchForwarder(ctx)
+
+				By("Reporting the forwarder configuration")
+				GinkgoWriter.Printf("log forwarder %s: groups=%v applications=%v cloudwatch log group=%s role=%s\n",
+					fw.ID(), verifiers.ForwarderGroupIDs(fw), fw.Applications(),
+					fw.Cloudwatch().LogGroupName(), fw.Cloudwatch().LogDistributionRoleArn())
+				if status := fw.Status(); status != nil && !status.Empty() {
+					GinkgoWriter.Printf("log forwarder status: state=%q message=%q resolved applications=%v\n",
+						status.State(), status.Message(), status.ResolvedApplications())
+				}
+			})
+
+			It("should deliver logs from every forwarded log group to the CloudWatch destination", func(ctx context.Context) {
+				fw, logGroup := resolveCloudWatchForwarder(ctx)
+
+				tc := framework.NewTestContext(cfg, conn)
+				By("Initializing AWS clients")
+				Expect(tc.InitAWSClients(ctx)).To(Succeed())
+
+				// Streams in the destination are named after the producing pod
+				// (<app>-<replicaset-hash>-<pod-hash>); a group is delivering when
+				// one of its applications has a stream with a recent event. The
+				// freshness window covers the cluster's installation (control-plane
+				// applications log during rollout), so a quiet but healthy
+				// application still counts.
+				window := envDuration("LOG_FORWARDER_GROUP_DELIVERY_WINDOW", time.Hour)
+				notBefore := time.Now().Add(-window)
+
+				timeout := envDuration("LOG_FORWARDER_DELIVERY_TIMEOUT", defaultAuditDeliveryTimeout)
+				By("Waiting for every forwarded log group to deliver to " + logGroup)
+				Expect(verifiers.VerifyGroupDelivery(ctx, tc.CloudWatchLogsClient(), fw, logGroup,
+					notBefore, timeout)).To(Succeed(), "every forwarded log group must deliver")
+			})
+
+			It("should deliver audit events to the CloudWatch destination", func(ctx context.Context) {
+				_, logGroup := resolveCloudWatchForwarder(ctx)
+
+				tc := framework.NewTestContext(cfg, conn)
+				namespace, startTime := createMarkerNamespace(ctx, tc)
+
+				By("Initializing AWS clients")
+				Expect(tc.InitAWSClients(ctx)).To(Succeed())
+
+				timeout := envDuration("LOG_FORWARDER_DELIVERY_TIMEOUT", defaultAuditDeliveryTimeout)
+				By("Waiting for the marker's audit events in CloudWatch log group " + logGroup)
+				events, err := verifiers.WaitForAuditMarkerInCloudWatch(ctx, tc.CloudWatchLogsClient(),
+					logGroup, namespace, startTime, timeout)
+				Expect(err).NotTo(HaveOccurred(), "waiting for the marker in CloudWatch")
+				By("Marker events found in the destination")
+				for _, event := range events {
+					GinkgoWriter.Printf("cloudwatch event: %s\n", truncateForLog(eventMessage(event), 400))
+				}
+
+				By("Validating the audit record shape")
+				audit, err := verifiers.AuditEventForMarker(events, namespace)
+				if err != nil {
+					// Delivery is proven; only the record shape is not what we expect.
+					// The api log group payload is confirmed on staging (raw
+					// audit.k8s.io/v1 JSON), so the shape assertion is strict by
+					// default; opt out with LOG_FORWARDER_STRICT_AUDIT_SHAPE=false.
+					if os.Getenv("LOG_FORWARDER_STRICT_AUDIT_SHAPE") != "false" {
+						Fail(err.Error())
+					}
+					GinkgoWriter.Printf("WARNING: %v\n", err)
+					return
+				}
+				GinkgoWriter.Printf("audit record: verb=%s object=%s stage=%s\n",
+					audit["verb"], namespace, audit["stage"])
+			})
+		})
+
+	// ── Customer plane (negative): delivery stops when forwarding is disabled ──
+	// Deleting the forwarder IS the disable (there is no disable flag): this spec
+	// deletes the cluster's CloudWatch log forwarder and then verifies that
+	// nothing is delivered anymore — a marker namespace created AFTER the
+	// deletion must never arrive at the destination, and no event timestamped
+	// after the deletion may arrive either. Selected via
+	// Feature:LogForwarding && Positivity:Negative. Declared last inside the
+	// Ordered container above, so it always runs after the positive
+	// customer-plane specs, whatever the suite seed.
+	//
+	// The management-plane forwarder status spec below is a separate container
+	// carrying Area:ManagementPlane, so the customer and platform label filters
+	// select the two planes into separate suite runs. It is not ordered against
+	// this spec: a single run that selects both planes (for example the bare
+	// Feature:LogForwarding filter) can still execute it after the forwarder is
+	// gone, where it fails on the empty forwarder list rather than skipping.
+	Context("Stopped",
+		labels.Negative, labels.HCP, labels.LogForwarding, labels.CustomerFeatures, labels.DataPlane, func() {
+			It("should stop delivering logs once the log forwarder is deleted", func(ctx context.Context) {
+				// The destination cannot be derived from the forwarder after this
+				// spec deletes it: the contract or the local-testing env file must
+				// carry it.
+				logGroup := os.Getenv("LOG_FORWARDER_LOG_GROUP")
+				if logGroup == "" {
+					Skip("LOG_FORWARDER_LOG_GROUP not set — the destination cannot be derived once the forwarder is deleted")
+				}
+
+				By("Deleting the control-plane log forwarder (deletion is the disable)")
+				deleted, err := verifiers.DeleteCloudWatchLogForwarders(ctx, conn, cfg.ClusterID)
+				Expect(err).NotTo(HaveOccurred(), "deleting the log forwarder")
+				if deleted == 0 {
+					Skip("no control-plane log forwarder configured — nothing to disable")
+				}
+				deletedAt := time.Now()
+
+				tc := framework.NewTestContext(cfg, conn)
+				namespace, _ := createMarkerNamespace(ctx, tc)
+
+				By("Initializing AWS clients")
+				Expect(tc.InitAWSClients(ctx)).To(Succeed())
+
+				window := envDuration("LOG_FORWARDING_STOP_TIMEOUT", 5*time.Minute)
+				By(fmt.Sprintf("Verifying nothing is delivered to %s for %s (marker %s, deleted at %s)",
+					logGroup, window, namespace, deletedAt.Format(time.RFC3339)))
+				Expect(verifiers.WaitForNoDelivery(ctx, tc.CloudWatchLogsClient(), logGroup,
+					namespace, deletedAt, window)).To(Succeed(), "delivery must stop once the forwarder is deleted")
+				By("No marker or post-deletion events arrived — forwarding stopped")
+			})
+		})
+})
 
 // ── Management plane: forwarder status and SRE destination ──────────────────
 
@@ -300,51 +372,3 @@ func truncateForLog(s string, max int) string {
 	}
 	return s[:max] + "..."
 }
-
-// ── Customer plane (negative): delivery stops when forwarding is disabled ──
-// Deleting the forwarder IS the disable (there is no disable flag): this spec
-// deletes the cluster's CloudWatch log forwarder and then verifies that
-// nothing is delivered anymore — a marker namespace created AFTER the
-// deletion must never arrive at the destination, and no event timestamped
-// after the deletion may arrive either. Selected via
-// Feature:LogForwarding && Positivity:Negative. Declared last so a full
-// Feature:LogForwarding run exercises the positive specs (including the
-// management-plane forwarder status) before the forwarder is removed.
-
-var _ = Describe("Log Forwarding: Stopped",
-	labels.Medium, labels.Negative, labels.HCP, labels.LogForwarding, labels.CustomerFeatures, labels.DataPlane, func() {
-		BeforeEach(func() {
-			skipUnlessLogForwarding()
-		})
-
-		It("should stop delivering logs once the log forwarder is deleted", func(ctx context.Context) {
-			// The destination cannot be derived from the forwarder after this
-			// spec deletes it: the contract or the local-testing env file must
-			// carry it.
-			logGroup := os.Getenv("LOG_FORWARDER_LOG_GROUP")
-			if logGroup == "" {
-				Skip("LOG_FORWARDER_LOG_GROUP not set — the destination cannot be derived once the forwarder is deleted")
-			}
-
-			By("Deleting the control-plane log forwarder (deletion is the disable)")
-			deleted, err := verifiers.DeleteCloudWatchLogForwarders(ctx, conn, cfg.ClusterID)
-			Expect(err).NotTo(HaveOccurred(), "deleting the log forwarder")
-			if deleted == 0 {
-				Skip("no control-plane log forwarder configured — nothing to disable")
-			}
-			deletedAt := time.Now()
-
-			tc := framework.NewTestContext(cfg, conn)
-			namespace, _ := createMarkerNamespace(ctx, tc)
-
-			By("Initializing AWS clients")
-			Expect(tc.InitAWSClients(ctx)).To(Succeed())
-
-			window := envDuration("LOG_FORWARDING_STOP_TIMEOUT", 5*time.Minute)
-			By(fmt.Sprintf("Verifying nothing is delivered to %s for %s (marker %s, deleted at %s)",
-				logGroup, window, namespace, deletedAt.Format(time.RFC3339)))
-			Expect(verifiers.WaitForNoDelivery(ctx, tc.CloudWatchLogsClient(), logGroup,
-				namespace, deletedAt, window)).To(Succeed(), "delivery must stop once the forwarder is deleted")
-			By("No marker or post-deletion events arrived — forwarding stopped")
-		})
-	})
